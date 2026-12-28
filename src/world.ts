@@ -2,10 +2,12 @@ import * as T from 'three'
 import { Skater } from './skater'
 import { street } from './street'
 import { StreetTraffic } from './traffic'
+import { climates, weather } from './climate'
+import { skyline } from './landmarks'
 import { bay } from './bay'
 import { Shutter } from './shutter'
 import { atmosphere } from './atmosphere'
-import { road, slope, type Run, clamp, mix, smooth, truck, ramp, finish, fallDuration } from './run'
+import { course, road, slope, type Run, clamp, mix, smooth, truck, ramp, finish, fallDuration } from './run'
 
 const sunlight = new T.Vector3(-22, 29, -61)
 const hill = new T.Vector3(0, 0.17, 1).normalize()
@@ -17,25 +19,27 @@ export class World {
   scene = new T.Scene()
   camera = new T.PerspectiveCamera(54, 1, 0.075, 950)
   rider = new Skater()
-  backdrop = bay()
-  cars = new StreetTraffic(this.scene)
-  blocks = street(this.scene)
+  city = new T.Scene()
+  backdrop!: ReturnType<typeof bay>
+  cars!: StreetTraffic
+  blocks!: ReturnType<typeof street>
+  skyline!: ReturnType<typeof skyline>
+  weather!: ReturnType<typeof weather>
+  sky = new T.HemisphereLight()
   sun = new T.DirectionalLight(0xffe8cc, 8.35)
   reduce = matchMedia('(prefers-reduced-motion: reduce)')
   shutter = new Shutter()
-  streetPlane: T.Vector2
+  streetPlane = new T.Vector2()
+  factors = new T.Vector2()
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance' })
     this.renderer.shadowMap.enabled = true
     this.renderer.shadowMap.type = T.PCFShadowMap
-    this.scene.background = new T.Color(0xbacbd7)
-    this.scene.fog = new T.Fog(0xe4e5e5, 20, 190)
-    const sky = new T.HemisphereLight(0xdae5ff, 0xf7d4b9, 0.56)
-    this.scene.add(this.backdrop, this.rider.root, sky, this.sun, this.sun.target)
+    this.scene.add(this.city, this.rider.root, this.sky, this.sun, this.sun.target)
+    this.buildCourse()
     this.sun.castShadow = true
     const shadow = this.sun.shadow
     const coarse = matchMedia('(pointer:coarse)').matches
-    this.streetPlane = atmosphere(this.scene, coarse)
     shadow.mapSize.setScalar(coarse ? 1024 : 2048)
     // Aim the long edge of the shadow map along the grade. This keeps both
     // kerbs in range all the way to the next crossing without a second pass.
@@ -51,17 +55,52 @@ export class World {
       if (!w || !h) return
       this.camera.aspect = w / h
       this.renderer.setPixelRatio(
-        Math.min(
-          2,
-          devicePixelRatio,
-          Math.sqrt((matchMedia('(pointer:coarse)').matches ? 1700000 : 2750000) / (w * h)),
-        ),
+        Math.min(2, devicePixelRatio, Math.sqrt((matchMedia('(pointer:coarse)').matches ? 1700000 : 2750000) / (w * h))),
       )
       this.renderer.setSize(w, h, false)
       this.camera.updateProjectionMatrix()
     }
     new ResizeObserver(resize).observe(canvas)
     resize()
+  }
+  buildCourse() {
+    // The renderer and rider persist. Release the old blocks, car detail
+    // variants and textures before building another level on the same canvas.
+    const materials = new Set<T.Material>()
+    const geometries = new Set<T.BufferGeometry>()
+    this.city.traverse((node) => {
+      if (node instanceof T.Mesh || node instanceof T.LineSegments) {
+        geometries.add(node.geometry)
+        materials.add(node.material)
+      }
+    })
+    this.cars?.models.forEach((m) => geometries.add(m.geometry))
+    geometries.forEach((g) => g.dispose())
+    for (const m of materials) {
+      if ('map' in m && m.map instanceof T.Texture) m.map.dispose()
+      m.dispose()
+    }
+    this.city.clear()
+    const climate = climates[course.id]
+    sunlight.set(...climate.direction)
+    lightRight.crossVectors(hill, sunlight).normalize()
+    lightUp.crossVectors(sunlight, lightRight).normalize()
+    this.sun.color.setHex(climate.sun)
+    this.sun.intensity = climate.power
+    const evening = course.id === 'tokyo' || course.id === 'shanghai'
+    this.sky.color.setHex(evening ? 0x9ca9ff : 0xdae5ff)
+    this.sky.groundColor.setHex(evening ? 0xd595b6 : 0xf7d4b9)
+    this.sky.intensity = climate.ambient
+    this.factors.set(climate.mist, climate.glow)
+    this.scene.background = new T.Color(climate.sky[0])
+    this.scene.fog = new T.Fog(climate.fog, course.id === 'london' ? 5 : 20, climate.range)
+    this.cars = new StreetTraffic(this.city)
+    this.blocks = street(this.city)
+    this.backdrop = bay()
+    this.skyline = skyline()
+    this.weather = weather()
+    this.city.add(this.backdrop, this.skyline.group, this.weather.lines)
+    atmosphere(this.scene, matchMedia('(pointer:coarse)').matches, this.streetPlane, this.factors)
   }
   draw(r: Run, time: number, intro = 0) {
     const { camera: cam, rider, sun } = this
@@ -76,6 +115,9 @@ export class World {
     this.streetPlane.set(bottom + gradeAhead * s, gradeAhead)
     rider.root.position.set(x, bottom, -s)
     rider.pose(r, idle)
+    const seconds = title ? idle : r.clock + r.fallTime
+    this.skyline.update(s, seconds)
+    this.weather.update(s, bottom, this.reduce.matches ? 0 : seconds)
     this.blocks(s)
     const coast = r.fallTime * (1 - r.fallTime / (2 * fallDuration)) * r.speed * 0.6
     this.cars.update(s, r.clock + r.fallTime, x, coast)
@@ -85,7 +127,8 @@ export class World {
     const { camera: light, mapSize } = sun.shadow
     const texelX = (light.right - light.left) / mapSize.x
     const texelY = (light.top - light.bottom) / mapSize.y
-    const u = target.dot(lightRight), v = target.dot(lightUp)
+    const u = target.dot(lightRight),
+      v = target.dot(lightUp)
     target.addScaledVector(lightRight, Math.round(u / texelX) * texelX - u)
     target.addScaledVector(lightUp, Math.round(v / texelY) * texelY - v)
     sun.position.copy(target).add(sunlight)
@@ -103,9 +146,16 @@ export class World {
         : 0
     const off = mix(-turn * 0.45 - arc * 1.78, -1.32 * (1 - portrait) + Math.sin(idle * 0.36) * 0.027, poster)
     // Follow the lip into the air without a sudden camera step on takeoff.
-    const launch = r.big ? 1 - smooth((r.progress - 0.15) / 0.8)
-      : r.onRamp ? smooth((s - ramp.start) / (ramp.lip - ramp.start)) : 0
-    const rise = mix(3.06 + portrait * 0.38 - low * (2.14 + 0.18 * smooth((truck - s - 7) / 9)), 1.47 + 0.514 * portrait, poster)
+    const launch = r.big
+      ? 1 - smooth((r.progress - 0.15) / 0.8)
+      : r.onRamp
+        ? smooth((s - ramp.start) / (ramp.lip - ramp.start))
+        : 0
+    const rise = mix(
+      3.06 + portrait * 0.38 - low * (2.14 + 0.18 * smooth((truck - s - 7) / 9)),
+      1.47 + 0.514 * portrait,
+      poster,
+    )
     const height = road(s - range) + rise + y * (0.52 + 0.46 * launch)
     cam.position.set(x + off, height, -s + range)
     // Keep the wheels in frame as the board approaches the flat cross streets.
@@ -121,17 +171,52 @@ export class World {
       const close = smooth(r.fallTime / 1.32) * motion
       const from = cam.quaternion.clone()
       const gap = 4.34 + 1.56 * portrait - close * 1.16
-      cam.position.lerp(new T.Vector3(
-        hips.x - r.fallSide * (0.5 + close * 0.34),
-        road(-hips.z - gap) + 2.35 - close * 0.69 + portrait * 0.24,
-        hips.z + gap,
-      ), follow)
+      cam.position.lerp(
+        new T.Vector3(
+          hips.x - r.fallSide * (0.5 + close * 0.34),
+          road(-hips.z - gap) + 2.35 - close * 0.69 + portrait * 0.24,
+          hips.z + gap,
+        ),
+        follow,
+      )
       cam.lookAt(hips.x - (0.24 - 0.23 * portrait) * r.fallSide, hips.y + 0.21, hips.z)
       cam.quaternion.slerp(from, 1 - follow)
       cam.fov = mix(cam.fov, 47 + portrait * 9, close)
     }
+    if (course.id === 'rio' && s < 16) {
+      const reveal = Math.max(poster, (1 - smooth(s / 13)) * (1 - 0.66 * portrait))
+      cam.fov += 17 * reveal
+      cam.rotation.x = mix(cam.rotation.x, 0.115 + 0.07 * portrait, reveal)
+      cam.rotation.y = mix(cam.rotation.y, -0.22 - 0.2 * portrait, reveal)
+      cam.position.y = mix(cam.position.y, bottom + 1.38 + portrait * 0.45, reveal)
+    }
+    if (course.id !== 'sf' && s > finish - 52) {
+      const reveal = smooth((s - finish + 52) / 48)
+      cam.position.y = mix(cam.position.y, bottom + 2.48, reveal)
+      cam.position.z += 1.4 * reveal
+      cam.rotation.x = mix(cam.rotation.x, 0.024, reveal)
+    }
+    // Leave the landmark visible beside the results, or above them on a phone.
+    if (r.mode === 'finish') {
+      if (course.id === 'shanghai') {
+        cam.position.y += 3.3
+        cam.position.z += 8.4
+      }
+      if (cam.aspect > 1) cam.rotation.y += 0.28
+      else {
+        cam.rotation.x -= 0.19
+        cam.fov += 10
+      }
+    }
     cam.updateProjectionMatrix()
-    this.backdrop.position.set(x * 0.6, cam.position.y + (36 * s) / finish, -s - 530)
+    const lift = course.id === 'sf' ? (36 * s) / finish : 3
+    this.backdrop.position.set(x * 0.6, cam.position.y + lift, -s - 530)
+    this.backdrop.scale.y = course.id === 'sf' ? 1 : course.id === 'rio' ? 2.42 : 1.82
+    this.backdrop.scale.x = Math.max(course.id === 'rio' ? 1.43 : 1, r.mode === 'finish' ? cam.aspect * 0.8 : 1)
+    if (course.id === 'rio') {
+      const opening = Math.max(poster, 1 - smooth(s / 12))
+      this.backdrop.position.x += 190 * opening
+    }
     this.renderer.render(this.scene, cam)
     if (r.mode === 'ride' && motion) {
       this.shutter.apply(this.renderer, r.speed * (1 - intro) * (r.slow ? 0.43 : 1), grade - pitch, cam.fov, turn)

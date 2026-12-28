@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { Batch, paint, pi, type Point } from './geometry'
-import { escapeLines, finish, junctions, lift, lineRadius, ramp, random, road } from './run'
+import { course, escapeLines, finish, junctions, lift, lineRadius, ramp, random, road } from './run'
 
 // Several scales of aggregate, from broad, ground-in tyre wear down to
 // individual grains. Draw each octave small and let the canvas interpolate.
@@ -36,7 +36,12 @@ function surface(b: Batch, map: T.Texture, width: number, depth: number, sheen =
   }
   mesh.geometry.setAttribute('uv', new T.BufferAttribute(uv, 2))
   mesh.material = new T.MeshPhongMaterial({
-    map, side: T.DoubleSide, vertexColors: true, specularMap: map, specular: sheen, shininess: shine,
+    map,
+    side: T.DoubleSide,
+    vertexColors: true,
+    specularMap: map,
+    specular: sheen,
+    shininess: shine,
   })
   return mesh
 }
@@ -44,11 +49,23 @@ function surface(b: Batch, map: T.Texture, width: number, depth: number, sheen =
 function asphaltMap() {
   return paint(1024, 2048, (g) => {
     const r = random(781)
-    g.fillStyle = '#6c6966'
+    g.fillStyle = {
+      sf: '#6c6966',
+      tokyo: '#42475e',
+      shanghai: '#544e60',
+      london: '#56565a',
+      rio: '#836f60',
+      cape: '#716a5f',
+      paris: '#70655e',
+      sydney: '#686669',
+    }[course.id]
     g.fillRect(0, 0, 1024, 2048)
     // Resurfaced sections and sunken joins.
     for (let i = 0; i < 18; i++) {
-      const x = r() * 1000, y = r() * 2048, w = 42 + r() * 110, d = 80 + r() * 332
+      const x = r() * 1000,
+        y = r() * 2048,
+        w = 42 + r() * 110,
+        d = 80 + r() * 332
       g.fillStyle = i % 2 ? '#27241e24' : '#e7c99d17'
       g.fillRect(x, y, w, d)
       g.strokeStyle = '#18151339'
@@ -61,7 +78,7 @@ function asphaltMap() {
     for (const side of [-1, 1]) {
       for (const lane of [1.78, 4.96, 7.7]) {
         for (const wheel of [-0.79, 0.79]) {
-          const x = 512 + (lane + wheel) * side * 1024 / 18
+          const x = 512 + ((lane + wheel) * side * 1024) / 18
           const wear = g.createLinearGradient(x - 35, 0, x + 35, 0)
           wear.addColorStop(0, '#221e1d00')
           wear.addColorStop(0.5, '#211a191c')
@@ -74,7 +91,9 @@ function asphaltMap() {
       }
     }
     for (let i = 0; i < 130; i++) {
-      const x = r() * 1024, y = r() * 2048, radius = 2 + 22 * r()
+      const x = r() * 1024,
+        y = r() * 2048,
+        radius = 2 + 22 * r()
       const stain = g.createRadialGradient(x, y, 0, x, y, radius)
       stain.addColorStop(0, '#19130e37')
       stain.addColorStop(1, '#211b1500')
@@ -85,8 +104,11 @@ function asphaltMap() {
     // narrower, irregular core instead of equally weighted line work.
     g.lineCap = g.lineJoin = 'round'
     for (let i = 0; i < 64; i++) {
-      let x = r() * 1024, y = r() * 2048, a = i % 3 ? pi * 0.5 : r() * pi
-      const sealed = i % 4 === 0, length = 6 + Math.floor(23 * r())
+      let x = r() * 1024,
+        y = r() * 2048,
+        a = i % 3 ? pi * 0.5 : r() * pi
+      const sealed = i % 4 === 0,
+        length = 6 + Math.floor(23 * r())
       g.beginPath()
       g.moveTo(x, y)
       for (let k = 0; k < length; k++) {
@@ -109,7 +131,10 @@ function asphaltMap() {
     }
     // The covers sit in the same projection as the asphalt, so they follow
     // both the grade and the specular reflection down the road.
-    for (const [x, y] of [[678, 440], [214, 1620]]) {
+    for (const [x, y] of [
+      [678, 440],
+      [214, 1620],
+    ]) {
       g.save()
       g.translate(x, y)
       for (const [i, color] of ['#29282380', '#949089', '#393639', '#767473'].entries()) {
@@ -133,53 +158,89 @@ function asphaltMap() {
 
 function asphalt() {
   const b = new Batch()
-  for (let s = -30; s < finish + 70; s++) {
+  const end = finish + (course.id === 'shanghai' ? 34 : 70)
+  for (let s = -30; s < end; s++) {
     b.quad(0xffffff, [-9, road(s), -s], [9, road(s), -s], [9, road(s + 1), -s - 1], [-9, road(s + 1), -s - 1])
   }
   for (const j of junctions) {
     const y = road(j)
     for (const side of [-1, 1]) {
-      const x = side * 9, end = side * 55
+      const x = side * 9,
+        end = side * 55
       b.quad(0xebe8e5, [x, y, -j + 10], [end, y, -j + 10], [end, y, -j - 10], [x, y, -j - 10])
       for (const sign of [-1, 1]) {
         for (let k = 7; k < 10; k++) {
-          const a = j + k * sign, d = a + sign
+          const a = j + k * sign,
+            d = a + sign
           b.quad(0x6a6058, [x, y, -d], [x, road(d), -d], [x, road(a), -a], [x, y, -a])
         }
       }
     }
   }
-  return surface(b, asphaltMap(), 18, 36, 0xb4ada4, 46)
+  const ground = surface(b, asphaltMap(), 18, 36, 0xb4ada4, 46)
+  if (course.id === 'tokyo') {
+    // Long broken pools of reflected signage. Project the camera ray onto
+    // the street walls, distorting the reflection with the asphalt grain.
+    const wet = ground.material as T.MeshPhongMaterial
+    wet.onBeforeCompile = (shader) => {
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <envmap_fragment>',
+        `
+        #include <envmap_fragment>
+        vec3 v = (vec4(-vViewPosition,0.)*viewMatrix).xyz;
+        vec3 street = cameraPosition+v;
+        float ripple = diffuseColor.g*20.-1.;
+        float z = street.z+v.z*(11.-abs(street.x))/max(.65,abs(v.x)) + ripple*1.9;
+        float band = fract(z/12.);
+        float lane = abs(street.x);
+        vec3 neon = mix(vec3(.027,.245,.46),vec3(.55,.022,.084),step(.5,fract(floor(z/12.)*.619)));
+        float signLight = smoothstep(.19,.47,abs(band-.5));
+        float wet = smoothstep(.003,.072,diffuseColor.r);
+        outgoingLight += neon*signLight*wet*smoothstep(1.4,7.,lane)*.78;
+        outgoingLight += vec3(.046,.061,.121)*wet*(.55+.45*cos(z*.04));
+      `,
+      )
+    }
+  }
+  return ground
 }
 
 function markings() {
-  const b = new Batch(), rails = new Batch()
+  const b = new Batch(),
+    rails = new Batch()
   function strip(batch: Batch, c: number, x: number, w: number, s: number, t: number, h = 0.012) {
-    const a = road(s) + h, d = road(t) + h
+    const a = road(s) + h,
+      d = road(t) + h
     batch.quad(c, [x - w / 2, a, -s], [x + w / 2, a, -s], [x + w / 2, d, -t], [x - w / 2, d, -t])
   }
-  const white = 0xfffbf4, gold = 0xffdb79
+  const white = 0xfffbf4,
+    gold = 0xffdb79
+  const id = course.id,
+    middle = id === 'sf' || id === 'rio' || id === 'tokyo' || id === 'shanghai' ? gold : white
   for (let s = -30; s < finish + 20; s++) {
     if (junctions.some((j) => Math.abs(s + 0.5 - j) < 11)) continue
     for (const side of [-1, 1]) {
-      strip(b, gold, side * 0.151, 0.105, s, s + 1)
+      if ((id !== 'london' && id !== 'paris') || s % 6 < 3) strip(b, middle, side * 0.151, 0.105, s, s + 1)
+      if (id === 'london') for (const dx of [8.65, 8.84]) strip(b, gold, side * dx, 0.104, s, s + 1)
+      if (id === 'cape') strip(b, gold, side * 6.21, 0.121, s, s + 1)
       strip(b, white, side * 6.418, 0.105, s, s + 1)
       if (s % 7 < 3) strip(b, white, side * 3.458, 0.142, s, s + 1)
       // Polished running surfaces, wheel flanges and centre cable slot.
-      for (const offset of [-0.67, 0, 0.67]) {
-        const x = side * 1.778 + offset
-        strip(b, 0x302d2a, x, offset ? 0.115 : 0.056, s, s + 1)
-        if (offset) strip(rails, 0xb2b1aa, x + Math.sign(offset) * 0.026, 0.071, s, s + 1, 0.019)
-      }
+      if (id === 'sf')
+        for (const offset of [-0.67, 0, 0.67]) {
+          const x = side * 1.778 + offset
+          strip(b, 0x302d2a, x, offset ? 0.115 : 0.056, s, s + 1)
+          if (offset) strip(rails, 0xb2b1aa, x + Math.sign(offset) * 0.026, 0.071, s, s + 1, 0.019)
+        }
     }
   }
   for (const j of junctions) {
     for (const side of [-1, 1]) {
       const s = j + side * 8.14
       for (let i = -8; i <= 8; i++) strip(b, white, i, 0.57, s - 1.127, s + 1.127, 0.023)
-      strip(b, white, -side * 4.5, 8.95, s + side * 1.66, s + side * 1.973, 0.026)
+      strip(b, white, (course.left ? side : -side) * 4.5, 8.95, s + side * 1.66, s + side * 1.973, 0.026)
       for (let k = -7; k <= 7; k++) strip(b, white, side * 10.6, 2.375, j + k - 0.26, j + k + 0.26, 0.027)
-      for (const x of [-0.15, 0.15]) strip(b, gold, side * 32, 39, j + x - 0.065, j + x + 0.065, 0.027)
+      for (const x of [-0.15, 0.15]) strip(b, middle, side * 32, 39, j + x - 0.065, j + x + 0.065, 0.027)
     }
   }
   for (const { at: j, x } of escapeLines) {
@@ -196,16 +257,20 @@ function markings() {
     g.fillRect(0, 0, 512, 512)
     for (let j = 0; j < 1800; j++) {
       g.fillStyle = j % 3 ? '#352e2c85' : '#5b515030'
-      const x = r() * 512, y = r() * 512
+      const x = r() * 512,
+        y = r() * 512
       for (let i = 0; i < 4; i++) g.fillRect(x + 8 * r(), y + 12 * r(), 1.8 * r(), 5 * r())
     }
     aggregate(g, r, 0.076)
   })
-  return [surface(b, worn, 5, 5, 0x403d37), surface(rails, worn, 4, 4, 0xd8cbc4, 28)]
+  const paintwork = [surface(b, worn, 5, 5, 0x403d37)]
+  if (id === 'sf') paintwork.push(surface(rails, worn, 4, 4, 0xd8cbc4, 28))
+  return paintwork
 }
 
 function kicker() {
-  const deck = new Batch(), trim = new Batch()
+  const deck = new Batch(),
+    trim = new Batch()
   function point(s: number, x: number, h = 0): Point {
     return [ramp.x + x, road(s) + lift(s) + 0.016 + h, -s]
   }
@@ -216,8 +281,13 @@ function kicker() {
       trim.quad(0x514c46, point(s, r * side), point(s + 1, r * side), point(s + 1, r * side, -2), point(s, r * side, -2))
       const edge = side * (r - 0.18)
       trim.quad(0x6e4c0f, point(s, edge), point(s, edge, 0.084), point(s + 1, edge, 0.084), point(s + 1, edge))
-      trim.quad(0xf5bb28, point(s, edge, 0.084), point(s, r * side, 0.084),
-        point(s + 1, r * side, 0.084), point(s + 1, edge, 0.084))
+      trim.quad(
+        0xf5bb28,
+        point(s, edge, 0.084),
+        point(s, r * side, 0.084),
+        point(s + 1, r * side, 0.084),
+        point(s + 1, edge, 0.084),
+      )
       for (const x of [edge - side * 0.07, side * 0.08]) {
         const [px, py, pz] = point(s + 0.16, x)
         trim.rod(0x4a4541, [px, py - 0.01, pz], [px, py + 0.014, pz], 0.026, 0.026, 6)
@@ -270,32 +340,63 @@ const stone = paint(512, 512, (g) => {
   aggregate(g, r, 0.075)
 })
 
+const mosaic = paint(512, 512, (g) => {
+  g.fillStyle = '#f0ebd9'
+  g.fillRect(0, 0, 512, 512)
+  g.lineWidth = 35
+  g.strokeStyle = '#383536'
+  for (let k = -1; k < 5; k++) {
+    g.beginPath()
+    for (let i = 0; i <= 512; i++) g.lineTo(128 * k + 39 * Math.sin((i * Math.PI) / 128), i)
+    g.stroke()
+  }
+  aggregate(g, random(921), 0.16)
+})
+
 export function sidewalk(b: Batch, start: number, end: number) {
   const top = new Batch()
   for (const side of [-1, 1]) {
     for (let s = start; s < end; s++) {
-      const y = road(s), dy = road(s + 1)
+      const y = road(s),
+        dy = road(s + 1)
       const kerb = (at: number) => side * (9 + 0.58 * Math.max(0, 1 - Math.min(at - start, end - at)))
-      const x = kerb(s), nx = kerb(s + 1)
+      const x = kerb(s),
+        nx = kerb(s + 1)
       const slab = (from: number, to: number, c: number) => {
-        top.quad(c, [x + side * from, y + 0.173, -s], [nx + side * from, dy + 0.173, -s - 1],
-          [nx + side * to, dy + 0.173, -s - 1], [x + side * to, y + 0.173, -s])
+        top.quad(
+          c,
+          [x + side * from, y + 0.173, -s],
+          [nx + side * from, dy + 0.173, -s - 1],
+          [nx + side * to, dy + 0.173, -s - 1],
+          [x + side * to, y + 0.173, -s],
+        )
       }
       slab(0, 0.28, 0xe8ded0)
       slab(0.28, 0.302, 0x6c635a)
       slab(0.302, 3.6, Math.floor((s - start) / 2) % 3 ? 0xf6f2ef : 0xeeeae8)
       if (s % 2 === 0) {
-        b.quad(0x70675e, [x, y + 0.177, -s], [x, y + 0.177, -s - 0.024],
-          [side * 12.7, y + 0.177, -s - 0.024], [side * 12.7, y + 0.177, -s])
+        b.quad(
+          0x70675e,
+          [x, y + 0.177, -s],
+          [x, y + 0.177, -s - 0.024],
+          [side * 12.7, y + 0.177, -s - 0.024],
+          [side * 12.7, y + 0.177, -s],
+        )
       }
       b.quad(0x9d9386, [x, y - 0.07, -s], [x, y + 0.173, -s], [nx, dy + 0.173, -s - 1], [nx, dy - 0.07, -s - 1])
     }
     for (const s of [start, end]) {
-      const y = road(s), dir = s === start ? -1 : 1
+      const y = road(s),
+        dir = s === start ? -1 : 1
       b.box(0xada599, 32.29 * side, y - 0.03, -s, 45.42, 0.4, 0.08)
-      top.quad(0xe8ded0, [12.8 * side, y + 0.173, -s], [55 * side, y + 0.173, -s],
-        [55 * side, y + 0.173, -s + 3 * dir], [12.8 * side, y + 0.173, -s + 3 * dir])
+      top.quad(
+        0xe8ded0,
+        [12.8 * side, y + 0.173, -s],
+        [55 * side, y + 0.173, -s],
+        [55 * side, y + 0.173, -s + 3 * dir],
+        [12.8 * side, y + 0.173, -s + 3 * dir],
+      )
     }
   }
-  return surface(top, stone, 5, 5)
+  return surface(top, course.id === 'rio' ? mosaic : stone, 5, 5)
 }

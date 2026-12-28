@@ -130,3 +130,37 @@ export function shadow(width: number, length: number) {
   m.position.y = 0.028
   return m
 }
+
+// A single translucent layer per block, depth tested against traffic and trees.
+// The camera always faces downhill, so the quads can share a fixed XY plane.
+const halo = new T.MeshBasicMaterial({
+  map: paint(96, 96, (g) => {
+    const radial = g.createRadialGradient(48, 48, 0, 48, 48, 48)
+    radial.addColorStop(0, '#ffffffc0')
+    radial.addColorStop(0.22, '#ffffff5a')
+    radial.addColorStop(0.5, '#ffffff1b')
+    radial.addColorStop(1, '#ffffff00')
+    g.fillStyle = radial
+    g.fillRect(0, 0, 96, 96)
+  }),
+  vertexColors: true,
+  transparent: true,
+  blending: T.AdditiveBlending,
+  depthWrite: false,
+  fog: false,
+})
+export class Halos {
+  private layer = new Batch()
+  private uv: number[] = []
+  add(color: number, x: number, y: number, z: number, r: number) {
+    this.layer.quad(color, [x - r, y - r, z], [x + r, y - r, z], [x + r, y + r, z], [x - r, y + r, z])
+    this.uv.push(0, 0, 1, 0, 1, 1, 0, 1)
+  }
+  attach(group: T.Group) {
+    if (!this.uv.length) return
+    const mesh: T.Mesh = this.layer.mesh(false, false)
+    mesh.geometry.setAttribute('uv', new T.Float32BufferAttribute(this.uv, 2))
+    mesh.material = halo
+    group.add(mesh)
+  }
+}

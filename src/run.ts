@@ -26,7 +26,7 @@ export function road(s: number) {
 export const slope = (s: number, radius = 0.5) => Math.atan((road(s + radius) - road(s - radius)) / (2 * radius))
 export const lift = (s: number) => ramp.height * clamp((s - ramp.start) / (ramp.lip - ramp.start)) ** 1.6
 
-export type Kind = 'sedan' | 'van' | 'taxi' | 'coupe' | 'semi'
+export type Kind = 'sedan' | 'van' | 'taxi' | 'coupe' | 'bus' | 'semi'
 export interface Vehicle {
   kind: Kind
   paint: number
@@ -84,7 +84,8 @@ function sanFrancisco() {
   drive(583, -1.85, 1, 'coupe')
   drive(605, 1.75, 3, 'van')
   drive(614, -5, 4, 'taxi')
-  drive(634, -1.85, 0)
+  // Leave enough time to move left after the taxi when holding forward.
+  drive(637, -1.85, 0)
   cross(649, -0.48, 0.67, 1)
   cross(649, 5.6, 0.67, 0, 'van')
   cross(655, 2.8, -0.65, 5)
@@ -105,7 +106,7 @@ function cityTraffic() {
     // crossings, then take the marked gap, launch or duck.
     const sign = (i + course.seed) % 2 ? 1 : -1
     laneCar(start + 31, -5 * sign, 'taxi')
-    laneCar(start + 42, i === 0 ? 1.8 * direction : 1.8 * sign, i % 2 ? 'sedan' : 'van')
+    laneCar(start + 42, i === 0 ? 1.8 * direction : 1.8 * sign, i % 2 ? 'sedan' : course.id === 'london' ? 'bus' : 'van')
     if (at - start > 100) laneCar(start + 51, sign * 5, i % 3 ? 'coupe' : 'van')
     if (i === junctions.length) break
     const line = course.crossings[i]
@@ -181,6 +182,7 @@ export function collision(car: Vehicle, s: number, x: number, y: number, duck: n
     return
   }
   if (dz < 1.17 && car.door && dx < 1.18 + 1.45 * Math.sin(doorAngle(car, s)) && y < 1.32) return 'door'
+  if (car.kind === 'bus') return dx < 1.34 && dz < 4.54 && y < 4.3 ? 'car' : undefined
   const van = car.kind === 'van'
   if (y > (van ? 2.1 : car.kind === 'coupe' ? 1.25 : car.kind === 'taxi' ? 1.64 : 1.43)) return
   const length = van ? 2.67 : 2.35
@@ -230,7 +232,9 @@ export class Run {
   save = { s: 0, points: 0, tricks: 0, cleared: 0 }
   sound: (name: Cue) => void = () => {}
   get speed() {
-    return 11 + 6.95 * (1 - Math.exp(-this.s / 110)) - 1.15 * smooth(1 - Math.abs(this.s - truck) / 36) + this.push * extraSpeed
+    return (
+      11 + 6.95 * (1 - Math.exp(-this.s / 110)) - 1.15 * smooth(1 - Math.abs(this.s - truck) / 36) + this.push * extraSpeed
+    )
   }
   get falling() {
     return this.mode === 'crash' && this.fallTime < fallDuration
@@ -350,15 +354,16 @@ export class Run {
       if (t >= 1) this.touchDown()
     }
     for (const car of traffic) {
-      if (Math.abs(car.meet - this.s) > 7) continue
+      if (Math.abs(car.meet - this.s) > 10) continue
       const hit = collision(car, this.s, this.x, this.y, this.duck)
       if (hit) {
         this.mode = 'crash'
         this.cause = hit
         const away = car.cross ? car.rate : this.x - position(car, this.s).x
-        this.fallSide = Math.abs(this.x) > 3 || (Math.abs(away) < 0.18 && this.x !== 0)
-          ? -Math.sign(this.x)
-          : Math.sign(away || this.vx || 1)
+        this.fallSide =
+          Math.abs(this.x) > 3 || (Math.abs(away) < 0.18 && this.x !== 0)
+            ? -Math.sign(this.x)
+            : Math.sign(away || this.vx || 1)
         this.crashes++
         this.sound('bail')
         return

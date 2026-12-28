@@ -1,5 +1,6 @@
 import * as T from 'three'
-import { random, smooth } from './run'
+import { climates } from './climate'
+import { course, random, smooth } from './run'
 import { paint } from './geometry'
 
 // Build the marine layer once from several scales of stretched, soft noise.
@@ -7,8 +8,8 @@ import { paint } from './geometry'
 function clouds(g: CanvasRenderingContext2D, rand: () => number) {
   const layer = document.createElement('canvas')
   const ctx = layer.getContext('2d')!
-  const width = layer.width = 1024
-  const height = layer.height = 256
+  const width = (layer.width = 1024)
+  const height = (layer.height = 256)
   const noise = document.createElement('canvas')
   const pixels = noise.getContext('2d')!
   for (let i = 0; i < 6; i++) {
@@ -64,7 +65,10 @@ function bridge(g: CanvasRenderingContext2D) {
     g.lineWidth = 2
     g.stroke()
   }
-  for (const [x, height, size] of [[-546, -28, 0.68], [119, -66, 1]]) {
+  for (const [x, height, size] of [
+    [-546, -28, 0.68],
+    [119, -66, 1],
+  ]) {
     g.save()
     g.translate(x, height)
     g.scale(size, size)
@@ -96,18 +100,71 @@ function bridge(g: CanvasRenderingContext2D) {
   for (const y of [0, 6]) line(-1020, deck(-1020) + y, 875, deck(875) + y, '#806463', y ? 2 : 3)
 }
 
+function coast(g: CanvasRenderingContext2D, rand: () => number) {
+  const cape = course.id === 'cape',
+    rio = course.id === 'rio'
+  // The flat summit and layered sandstone escarpment, or the granite dome
+  // of Sugarloaf with the smaller headlands of Guanabara Bay.
+  if (cape || rio) {
+    for (let x = -2048; x < 2048; x++) {
+      const t = x / 580
+      const peak = cape
+        ? Math.max(0, Math.min(1, 2.4 - 2.2 * Math.abs(t))) * 280 + 50 * Math.sin(t * 14) * smooth((Math.abs(t) - 0.45) * 5)
+        : 263 * Math.exp(-(((x - 64) / 134) ** 2)) + 143 * Math.exp(-(((x + 185) / 164) ** 2))
+      const y = 127 - peak + 2 * Math.sin(x / 12) + 6 * rand()
+      const rock = cape ? '#5f6d7d' : '#607d73'
+      g.fillStyle = rock
+      g.fillRect(x, y, 1, 164 - y)
+      // Split the face into ledges, with a talus slope beneath the cliffs.
+      const ridge = Math.sin(x / 47) + 0.36 * Math.cos(x / 13) + 0.23 * Math.cos(x / 4)
+      const base = 112 - 0.34 * peak + 26 * ridge + 6 * rand()
+      for (let j = 0; j < 14 && peak > 50; j++) {
+        const at = y + 9 * j + 4 * Math.sin(j + x / 88) + 2 * ridge
+        g.fillStyle = ridge + Math.sin(j * 0.71) > 0 ? '#dbc2ab48' : '#25364851'
+        g.fillRect(x, at, 1, 8 + rand() * 5)
+      }
+      for (let j = 0; j < 3; j++) {
+        const low = base + 29 * j + 22 * Math.sin(x / (j * 10 + 24) + j)
+        g.fillStyle = cape ? ['#445668', '#516775', '#394f57'][j] : ['#476255', '#517044', '#345740'][j]
+        if (low < 157) g.fillRect(x, low, 1, 157 - low)
+      }
+      if (peak > 70 && rand() < 0.57) {
+        g.fillStyle = '#f3eee3'
+        g.fillRect(x, 112 + base * 0.11 + rand() * 37, rand() * 6 + 1, rand() * 4 + 1)
+      }
+    }
+  }
+  const night = course.id === 'tokyo' || course.id === 'shanghai'
+  for (let j = 0; j < 2; j++)
+    for (let x = -2048; x < 2048; ) {
+      const w = 5 + rand() * (night ? 53 : 21),
+        h = rand() * (cape || rio ? 42 : night ? 164 : 76)
+      g.fillStyle = night ? (j ? '#343554' : '#463c62') : j ? '#88979f' : '#acb3b6'
+      g.fillRect(x, 156 - h, w, h)
+      g.fillStyle = night ? '#f7ca9b99' : '#ece6d88a'
+      for (let a = 2; a < w; a += 4) for (let k = 2; k < h; k += 5) if (rand() < 0.28) g.fillRect(x + a, 156 - k, 2, 2)
+      x += w
+    }
+}
+
 export function bay() {
   const rand = random(12)
+  const c = climates[course.id],
+    sf = course.id === 'sf'
   const map = paint(4096, 1536, (g) => {
     g.translate(2048, 768)
     const sky = g.createLinearGradient(0, -768, 0, 120)
-    sky.addColorStop(0, '#7b9fb9')
-    sky.addColorStop(0.59, '#a9c6da')
-    sky.addColorStop(0.92, '#e5e6e9')
-    sky.addColorStop(1, '#f8f0eb')
+    sky.addColorStop(0, c.sky[0])
+    sky.addColorStop(0.59, c.sky[1])
+    sky.addColorStop(0.92, c.sky[2])
+    sky.addColorStop(1, c.sky[3])
     g.fillStyle = sky
     g.fillRect(-2048, -768, 4096, 1536)
+    g.globalAlpha = course.id === 'tokyo' || course.id === 'shanghai' ? 0.13 : sf ? 1 : 0.57
     clouds(g, rand)
+    g.globalAlpha = Math.min(c.glow, 1)
+    g.save()
+    if (c.direction[0] > 0) g.scale(-1, 1)
     const glow = g.createRadialGradient(-254, -266, 0, -254, -266, 625)
     glow.addColorStop(0, '#ffffff')
     glow.addColorStop(0.11, '#fffefde8')
@@ -116,6 +173,8 @@ export function bay() {
     g.fillStyle = glow
     g.fillRect(-930, -768, 1352, 1200)
 
+    g.restore()
+    g.globalAlpha = 1
     for (let k = 0; k < 3; k++) {
       g.fillStyle = ['#cfc7c4', '#a5a3a6', '#8f9295'][k]
       g.beginPath()
@@ -139,14 +198,41 @@ export function bay() {
       g.fillStyle = Math.abs(x + 235) < rand() * 180 ? '#fffcecac' : rand() > 0.54 ? '#f9f5e94c' : '#52667a43'
       g.fillRect(x, 156 + y, rand() * (14 + y * 0.11), 0.5 + rand() * y * 0.018)
     }
-    bridge(g)
+    if (sf) bridge(g)
+    else {
+      g.save()
+      if (course.id === 'rio' || course.id === 'cape') g.scale(1, course.id === 'rio' ? 0.49 : 0.6)
+      if (course.id === 'rio' || course.id === 'cape') {
+        g.fillStyle = course.id === 'cape' ? '#79adbe' : '#75a8ab'
+        g.fillRect(-2048, 155, 4096, 1600)
+        for (let i = 0; i < 2200; i++) {
+          g.fillStyle = rand() > 0.5 ? '#57849777' : '#fffdd5ac'
+          g.fillRect(rand() * 2600 - 1300, 158 + rand() * 182, rand() * 21, 1.4)
+        }
+      }
+      coast(g, rand)
+      g.restore()
+    }
+    g.globalAlpha = sf ? 1 : course.id === 'london' ? 0.62 : course.id === 'tokyo' ? 0.07 : 0.27
     const mist = g.createLinearGradient(0, -84, 0, 284)
-    mist.addColorStop(0, '#eeeeef48')
+    mist.addColorStop(0, '#eeeeef00')
     mist.addColorStop(0.46, '#fff7f39e')
     mist.addColorStop(0.69, '#fff8f4da')
     mist.addColorStop(1, '#f3efeb00')
     g.fillStyle = mist
     g.fillRect(-2048, -84, 4096, 368)
+    if (course.id === 'tokyo' || course.id === 'shanghai') {
+      g.fillStyle = '#272a46'
+      g.fillRect(-2048, 156, 4096, 612)
+    }
   })
-  return new T.Mesh(new T.PlaneGeometry(1536, 576), new T.MeshBasicMaterial({ map, fog: false, depthWrite: false }))
+  // Extend the sky above the summit for the upward-looking launch camera.
+  const geo = new T.PlaneGeometry(1536, 576)
+  if (course.id === 'rio') {
+    for (const i of [0, 1]) {
+      geo.attributes.position.setY(i, 576)
+      geo.attributes.uv.setY(i, 1.5)
+    }
+  }
+  return new T.Mesh(geo, new T.MeshBasicMaterial({ map, fog: false, depthWrite: false }))
 }

@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { pi, shadow } from './geometry'
-import { position, road, slope, traffic, doorAngle, type Vehicle } from './run'
+import { course, position, road, slope, traffic, doorAngle, type Vehicle } from './run'
 import { vehicle, door } from './vehicles'
 
 const blink = new T.MeshBasicMaterial({ color: 0xffbb29 })
@@ -15,7 +15,17 @@ export class StreetTraffic {
   entries = traffic.map((car) => {
     const g = new T.Group()
     const model = this.model(car, car.kind === 'semi').clone()
-    g.add(model, car.kind === 'semi' ? shadow(4.1, 24) : car.kind === 'van' ? shadow(3.8, 7.6) : shadow(3.46, 6.92))
+    if (course.left && !car.cross) g.scale.x = -1
+    g.add(
+      model,
+      car.kind === 'semi'
+        ? shadow(4.1, 24)
+        : car.kind === 'bus'
+          ? shadow(4.35, 11.7)
+          : car.kind === 'van'
+            ? shadow(3.8, 7.6)
+            : shadow(3.46, 6.92),
+    )
     const panel = car.door ? door(car.kind, car.paint) : null
     const lights = new T.Group()
     if (panel) {
@@ -39,7 +49,11 @@ export class StreetTraffic {
       const semi = car.kind === 'semi'
       g.visible = p.at - s > (semi ? -6.5 : -9) && p.at - s < 190 && Math.abs(p.x) < (semi ? 41 : 35)
       // Between the camera and the rider a passed roof can obscure the entire board.
-      if (!semi && p.at < s - (car.cross ? 1.16 : 2.38) && Math.abs(p.x - riderX) < (car.cross ? 2.86 : 1.45))
+      if (
+        !semi &&
+        p.at < s - (car.cross ? 1.16 : car.kind === 'bus' ? 4.55 : 2.38) &&
+        Math.abs(p.x - riderX) < (car.cross ? 2.86 : 1.45)
+      )
         g.visible = false
       if (!g.visible) continue
       // Swap geometry on the shared material as trim and wheel detail become visible.
@@ -54,5 +68,5 @@ export class StreetTraffic {
   }
 }
 function heading(car: Vehicle) {
-  return car.cross ? (-Math.sign(car.rate) * pi) / 2 : car.lane < 0 ? pi : 0
+  return car.cross ? (-Math.sign(car.rate) * pi) / 2 : (course.left ? car.lane > 0 : car.lane < 0) ? pi : 0
 }

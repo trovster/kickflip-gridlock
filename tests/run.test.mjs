@@ -1,9 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  Run, collision, traffic, position, doorAngle, escapeLines, lineRadius, junctions, truck, ramp, finish, road,
+  Run, selectCourse, collision, traffic, position, doorAngle, escapeLines, lineRadius, junctions, truck, ramp, finish, road,
   extraSpeed, fallDuration,
 } from '../src/run.ts'
+import { courseById } from '../src/courses.ts'
+
+selectCourse(courseById('sf'))
 
 const dt = 1 / 120
 function ride(s = 0, x = 1.8) {

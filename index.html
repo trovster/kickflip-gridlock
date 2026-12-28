@@ -9,7 +9,7 @@
     <meta name="apple-mobile-web-app-title" content="Kickflip" />
     <meta name="application-name" content="Kickflip Gridlock" />
     <meta name="theme-color" content="#171925" />
-    <meta name="description" content="Carve downhill through San Francisco traffic. Jump an intersection, flip your board in slow motion and duck under the semi." />
+    <meta name="description" content="Skate downhill through traffic in eight cities around the world. Jump an intersection, flip your board in slow motion and duck under the semi." />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Kickflip Gridlock" />
     <meta property="og:title" content="Kickflip Gridlock" />
@@ -104,16 +104,24 @@
   <body>
     <div id="app" data-mode="title">
       <div id="splash"><img src="%BASE_URL%assets/ui/logo.webp" alt="Kickflip Gridlock"></div>
-      <canvas id="world" aria-label="Skate downhill through San Francisco"></canvas>
+      <canvas id="world" aria-label="Skate downhill through London"></canvas>
       <div class="shade"></div>
       <main id="home">
         <h1><img src="%BASE_URL%assets/ui/logo.webp" alt="Kickflip Gridlock"></h1>
         <div class="menu">
           <button class="action" id="start"><svg viewBox="0 0 24 24"><path d="M5 2 22 12 5 22Z" fill="currentColor"/></svg><span>Drop in</span></button>
+          <button class="action alt" id="levels" aria-controls="courses" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="m2 5 7-3 6 3 7-3v17l-7 3-6-3-7 3zM9 2v17m6-14v17"/></svg><span>Choose level</span></button>
           <button class="action alt" id="help"><svg viewBox="0 0 24 24"><path d="M8 6h8c3 0 4 1 5 5l1 6c0 4-3 4-5 1l-2-2H9l-2 2c-2 3-5 3-5-1l1-6c1-4 2-5 5-5Zm-2 5h5M8.5 8.5v5M15 12h.1M18 10h.1"/></svg><span>How to play</span></button>
         </div>
-        <div class="place"><svg viewBox="0 0 24 24"><path d="M12 22C7 15 4 13 4 9a8 8 0 1116 0c0 4-3 6-8 13Z"/><circle cx="12" cy="9" r="2.6"/></svg>San Francisco, CA</div>
+        <div class="place"><svg viewBox="0 0 24 24"><path d="M12 22C7 15 4 13 4 9a8 8 0 1116 0c0 4-3 6-8 13Z"/><circle cx="12" cy="9" r="2.6"/></svg><span id="location"></span></div>
       </main>
+      <section id="courses" aria-labelledby="level-title" inert>
+        <header>
+          <h2 id="level-title">Choose <em>level</em></h2>
+          <button id="close-levels" class="circle" aria-label="Back to main menu"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></svg></button>
+        </header>
+        <div id="course-list"></div>
+      </section>
       <div id="hud" hidden>
         <div class="score">
           <strong id="points">0</strong> <small>PTS</small>
@@ -137,7 +145,7 @@
         <div class="sheet">
           <h2 id="heading"></h2>
           <div id="instructions" hidden>
-            <p>Follow the yellow arrows to the bay. Flashing lights warn of opening doors.</p>
+            <p>Follow the yellow arrows through traffic. Flashing lights warn of opening doors.</p>
             <dl>
               <dt>Steer</dt><dd><span class="keys">← → or A D</span><span class="touch">Hold ◀ or ▶</span></dd>
               <dt>Speed up</dt><dd><span class="keys">Hold ↑ or W</span><span class="touch">Hold ▲</span></dd>

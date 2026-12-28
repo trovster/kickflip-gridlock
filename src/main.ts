@@ -1,7 +1,21 @@
 import '@fontsource/anton/latin-400.css'
 import '@fontsource/barlow-condensed/latin-700.css'
 import './style.css'
-import { Run, extraSpeed, fallDuration, finish, junctions, moves, smooth, tips, truck } from './run'
+import { courses, courseById, bestKey, type Course } from './courses'
+import {
+  course,
+  selectCourse,
+  ramp,
+  Run,
+  extraSpeed,
+  fallDuration,
+  finish,
+  junctions,
+  moves,
+  smooth,
+  tips,
+  truck,
+} from './run'
 import { World } from './world'
 import { Haptics } from './Haptics'
 import { Sound } from './sound'
@@ -21,6 +35,14 @@ if ((navigator as Navigator & { standalone?: boolean }).standalone) {
 }
 const el = (id: string) => document.getElementById(id)!
 const canvas = el('world') as HTMLCanvasElement
+const params = new URLSearchParams(location.search)
+let choice = params.get('course')
+try {
+  choice ??= localStorage.getItem('kickflip-gridlock-course')
+} catch {
+  /* optional */
+}
+selectCourse(courseById(choice))
 const app = el('app'),
   r = new Run(),
   sound = new Sound()
@@ -41,11 +63,11 @@ for (const event of ['gesturestart', 'gesturechange', 'contextmenu'])
 await Promise.all([document.fonts.load('400 90px Anton'), document.fonts.load('700 60px "Barlow Condensed"')])
 const world = new World(canvas)
 let help = false,
+  choosing = false,
   best = 0,
   intro = 0,
   panelTime = 0
 try {
-  best = Number(localStorage.getItem('kickflip-gridlock-best')) || 0
   sound.enabled = localStorage.getItem('kickflip-gridlock-audio') !== 'off'
 } catch {
   /* storage is optional */
@@ -70,9 +92,11 @@ function show() {
   release()
   const { mode } = r
   const overlay = help || (mode !== 'ride' && mode !== 'title' && !r.falling)
-  app.dataset.mode = help ? 'help' : r.falling ? 'fall' : mode
+  app.dataset.mode = choosing ? 'levels' : help ? 'help' : r.falling ? 'fall' : mode
   el('hud').hidden = mode !== 'ride'
-  el('home').hidden = help || mode !== 'title'
+  el('courses').inert = !choosing
+  el('levels').setAttribute('aria-expanded', String(choosing))
+  el('home').hidden = choosing || help || mode !== 'title'
   el('panel').hidden = !overlay
   el('pause').hidden = mode !== 'ride'
   el('expand').hidden = !document.fullscreenEnabled
@@ -86,9 +110,7 @@ function show() {
       : lost
         ? tips[r.cause]
         : won
-          ? r.crashes
-            ? 'You made it to the bay.'
-            : 'Clean run to the bay!'
+          ? course.city + (r.crashes ? '  ·  Finish reached' : '  ·  Clean run!')
           : ''
     el('instructions').hidden = !help
     el('stats').innerHTML = help
@@ -148,7 +170,7 @@ function primary() {
   show()
 }
 function home() {
-  help = false
+  choosing = help = false
   r.reset()
   r.mode = 'title'
   show()
@@ -223,6 +245,18 @@ const mapping: Record<string, string> = {
 addEventListener('keydown', (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey) return
   const k = e.code
+  if (choosing) {
+    if (k === 'Escape') closeCourses()
+    if (k.startsWith('Arrow')) {
+      e.preventDefault()
+      const i = buttons.findIndex((b) => b === document.activeElement)
+      const columns = buttons.filter((button) => button.offsetTop === buttons[0].offsetTop).length
+      const step = k === 'ArrowUp' || k === 'ArrowDown' ? columns : 1
+      const next = (i + (k === 'ArrowLeft' || k === 'ArrowUp' ? -step : step) + buttons.length) % buttons.length
+      buttons[next].focus()
+    }
+    return
+  }
   if (
     (k === 'Enter' || k === 'Space') &&
     document.activeElement instanceof HTMLButtonElement &&
@@ -262,11 +296,82 @@ canvas.addEventListener('webglcontextlost', (e) => {
   e.preventDefault()
   pause()
 })
-for (const s of junctions) {
-  const marker = document.createElement('b')
-  marker.style.left = (s / finish) * 100 + '%'
-  el('route').append(marker)
+function record(c: Course) {
+  try {
+    return Number(localStorage.getItem(bestKey(c))) || 0
+  } catch {
+    return 0
+  }
 }
+function refreshCourse() {
+  best = record(course)
+  el('location').textContent = course.city + ', ' + course.country
+  canvas.setAttribute('aria-label', 'Skate downhill through ' + course.city)
+  app.dataset.course = course.id
+  el('route')
+    .querySelectorAll('b')
+    .forEach((marker) => marker.remove())
+  for (const s of junctions) {
+    const marker = document.createElement('b')
+    marker.style.left = (s / finish) * 100 + '%'
+    el('route').append(marker)
+  }
+}
+function closeCourses() {
+  choosing = false
+  show()
+  el('levels').focus({ preventScroll: true })
+}
+const buttons = courses.map((c, index) => {
+  const button = document.createElement('button')
+  button.dataset.course = c.id
+  button.innerHTML =
+    '<span class="num">0' +
+    (index + 1) +
+    '</span><span class="destination">' +
+    '<strong>' +
+    c.city +
+    '</strong><span>' +
+    c.landmark +
+    '</span></span>' +
+    '<span class="conditions">' +
+    c.finish +
+    ' m · ' +
+    c.weather +
+    '</span><span class="record"></span>'
+  button.addEventListener('click', () => {
+    if (course !== c) {
+      selectCourse(c)
+      world.buildCourse()
+      refreshCourse()
+    }
+    try {
+      localStorage.setItem('kickflip-gridlock-course', c.id)
+      if (params.has('course')) {
+        params.set('course', c.id)
+        history.replaceState(null, '', '?' + params)
+      }
+    } catch {
+      /* File URLs and private sessions may restrict storage. */
+    }
+    home()
+  })
+  el('course-list').append(button)
+  return button
+})
+control('levels', () => {
+  choosing = true
+  buttons.forEach((button, i) => {
+    const high = record(courses[i])
+    button.setAttribute('aria-pressed', String(courses[i] === course))
+    button.querySelector('.record')!.textContent = high ? 'Best ' + high.toLocaleString('en-GB') : ''
+  })
+  show()
+  buttons[courses.indexOf(course)].focus({ preventScroll: true })
+  buttons[courses.indexOf(course)].scrollIntoView({ block: 'nearest' })
+})
+control('close-levels', closeCourses)
+refreshCourse()
 const route = el('route').querySelector('i')!,
   speedBar = document.querySelector<HTMLElement>('.speed i')!
 function cue() {
@@ -278,7 +383,11 @@ function cue() {
     return spin + (touch ? '  ·  Tap Trick' : '  ·  X to flip')
   }
   if (r.timer > 0) return r.notice
-  if (r.s > 126 && r.s < 186 && !r.inAir) return r.onRamp ? 'Get ready to flip!' : 'Line up with the ramp'
+  if (r.s > ramp.lip - 60 && r.s < ramp.lip && !r.inAir) {
+    if (r.onRamp) return 'Get ready to flip!'
+    if (Math.abs(r.x - ramp.x) < ramp.width * 0.38) return 'Ramp ahead  ·  Hold your line'
+    return r.x > ramp.x ? '←  Aim for the ramp' : 'Aim for the ramp  →'
+  }
   if (r.s < 24) return touch ? 'Hold ◀ or ▶ to steer' : '←   →   Steer around traffic'
   if (r.s > finish - 54) return 'Finish  ·  ' + Math.ceil(finish - r.s) + ' m'
   const direction = r.crossingSteer
@@ -314,7 +423,7 @@ function frame(now: number) {
       if (r.mode === 'finish') {
         best = Math.max(best, r.score)
         try {
-          localStorage.setItem('kickflip-gridlock-best', String(best))
+          localStorage.setItem(bestKey(course), String(best))
         } catch {
           /* optional */
         }

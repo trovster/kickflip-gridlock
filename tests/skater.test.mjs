@@ -2,7 +2,10 @@ import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { Box3, Vector3, Matrix4 } from 'three'
 import { modules } from './harness.mjs'
-import { Run, traffic, truck } from '../src/run.ts'
+import { Run, selectCourse, traffic, truck } from '../src/run.ts'
+import { courseById } from '../src/courses.ts'
+
+selectCourse(courseById('sf'))
 
 // Kinematics needs the real scene graph but no GL context or image pixels.
 const graphics = {
@@ -12,8 +15,9 @@ const graphics = {
 globalThis.document = { createElement: () => ({ getContext: () => graphics }) }
 const {
   server,
-  result: [{ Skater }, { vehicle }],
-} = await modules(['skater', 'vehicles'])
+  result: [{ Skater }, { vehicle }, { selectCourse: selectModelCourse }],
+} = await modules(['skater', 'vehicles', 'run'])
+selectModelCourse(courseById('sf'))
 after(() => {
   delete globalThis.document
   return server.close()

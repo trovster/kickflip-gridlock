@@ -33,22 +33,24 @@ const scatter = /* glsl */ `
   }
   float cosine = max(dot(ray, directionalLights[0].direction), 0.);
   float phase = .14 + 1.2 * pow(cosine, 5.);
-  float transmission = exp(-.008 * stride * haze);
+  float transmission = exp(-.008 * stride * haze * airFactors.x);
   outgoingLight = mix(vec3(.082, .122, .184), outgoingLight, transmission)
-    + vec3(1., .72, .4) * direct * stride * .011 * phase;
+    + vec3(1., .72, .4) * direct * stride * .011 * phase * airFactors.y;
 }
 #endif
 #include <opaque_fragment>
 `
 
-export function atmosphere(scene: T.Scene, mobile: boolean) {
-  const plane = new T.Vector2()
+const patched = new WeakSet<T.Material>()
+export function atmosphere(scene: T.Scene, mobile: boolean, plane: T.Vector2, factors: T.Vector2) {
   const materials = new Set<T.Material>()
   scene.traverse((mesh) => {
     if (mesh instanceof T.Mesh) materials.add(mesh.material)
   })
   for (const m of materials) {
     if (!(m instanceof T.MeshLambertMaterial || m instanceof T.MeshPhongMaterial)) continue
+    if (patched.has(m) || !m.fog) continue
+    patched.add(m)
     // Keep each model's shader customisations and its distinct cache entry.
     const compile = m.onBeforeCompile
     const key = m.customProgramCacheKey()
@@ -56,15 +58,15 @@ export function atmosphere(scene: T.Scene, mobile: boolean) {
     m.customProgramCacheKey = () => key + '-fog-' + steps
     m.onBeforeCompile = function (shader, renderer) {
       compile.call(this, shader, renderer)
+      shader.uniforms.airFactors = { value: factors }
       shader.uniforms.streetPlane = { value: plane }
       shader.fragmentShader = `
         #define FOG_STEPS ${steps}
-        uniform vec2 streetPlane;
+        uniform vec2 streetPlane, airFactors;
         #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
           uniform mat4 directionalShadowMatrix[NUM_DIR_LIGHT_SHADOWS];
         #endif
       ` + shader.fragmentShader.replace('#include <opaque_fragment>', scatter)
     }
   }
-  return plane
 }

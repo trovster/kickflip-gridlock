@@ -13,3 +13,9 @@ Run `sh scripts/marks.sh` with librsvg and ImageMagick to render the four PNG ic
 For a new sharing card, start the dev server and run `npm run artwork` in a second terminal. Set ARTWORK_URL to change the dev server URL and CHROME_BIN if Chrome is outside the usual Mac or Playwright locations. The script hides the menu, captures the title scene, then composites the logo and tagline over it. To use a separately rendered 1200 × 630 frame, run `node scripts/artwork.mjs path/to/frame.png`.
 
 The output is `public/assets/img/og-image.jpg`. Keep it under 300 KB. The Pages workflow supplies VITE_SITE_URL for absolute sharing links.
+
+## City levels
+
+The course selector uses WebP captures of the game in `src/previews/`, named after each course ID. The service worker caches these files and the standalone export embeds them in its stylesheet. Frame the local landmark near the centre and leave the lower third clear for text.
+
+Weather and light settings live in `src/climate.ts`. The landmark meshes in `src/landmarks.ts` share a distant skyline layer with the painted hills in `src/bay.ts`. The Corcovado statue stands at the launch. Buildings use a shop atlas generated for the selected city, with trees and street furniture in `src/streetscape.ts`.

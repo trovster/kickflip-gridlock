@@ -60,13 +60,11 @@ canvas,
 }
 .shade {
   pointer-events: none;
-  background:
-    linear-gradient(0deg, #0e101535, transparent 17%),
+  background: linear-gradient(0deg, #0e101535, transparent 17%),
     radial-gradient(ellipse at 50% 43%, transparent 50%, #0d10153d 116%);
 }
 [data-mode='title'] .shade {
-  background:
-    linear-gradient(0deg, #0c0f1369, transparent 32%), linear-gradient(85deg, #0b0e14ad, transparent 52%),
+  background: linear-gradient(0deg, #0c0f1369, transparent 32%), linear-gradient(85deg, #0b0e14ad, transparent 52%),
     radial-gradient(ellipse, transparent 45%, #090b1033);
 }
 [data-slow='true'] .shade {
@@ -238,7 +236,7 @@ h1 img {
 }
 .sheet h2 {
   font:
-    400 clamp(35px, 7vmin, 60px)/1.1 Anton,
+    400 clamp(35px, 7vmin, 60px) / 1.1 Anton,
     sans-serif;
   text-transform: uppercase;
   transform: skew(-8deg);
@@ -302,7 +300,9 @@ dd {
 }
 #hud {
   pointer-events: none;
-  text-shadow: 0 1px 3px #0b0e12b3, 0 2px 14px #070a0f91;
+  text-shadow:
+    0 1px 3px #0b0e12b3,
+    0 2px 14px #070a0f91;
 }
 .score,
 .speed {
@@ -583,5 +583,242 @@ dd {
 @media (prefers-reduced-motion: reduce) {
   * {
     transition: none !important;
+  }
+}
+
+[data-mode='levels'] nav {
+  display: none;
+}
+/* Let browsers fetch the card artwork while the title screen is visible. */
+#courses[inert] {
+  visibility: hidden;
+}
+#courses {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(145deg, #0b1016e8, #101214ed);
+  padding: var(--t) max(5cqw, var(--r)) var(--b) max(5cqw, var(--l));
+  overflow-y: auto;
+  touch-action: pan-y;
+  display: flex;
+  flex-direction: column;
+  gap: clamp(14px, 3.3cqh, 36px);
+}
+#courses header,
+#course-list {
+  width: min(100%, 1360px);
+  margin-inline: auto;
+}
+#courses header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: auto;
+}
+#courses h2 {
+  margin: 0;
+  text-transform: uppercase;
+  font:
+    400 clamp(34px, 6.5cqh, 76px) / 1.16 Anton,
+    sans-serif;
+  transform: skew(-7deg);
+}
+#courses em,
+.num {
+  color: var(--yellow);
+  font-style: normal;
+}
+#course-list {
+  --space: clamp(10px, 1.3cqw, 22px);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space);
+  justify-content: center;
+  margin-bottom: auto;
+}
+#course-list button {
+  width: calc((100% - var(--space) * 3) / 4);
+  height: clamp(162px, min(32cqh, 21cqw), 355px);
+  text-align: left;
+  border: 1px solid #62676d;
+  border-radius: 4px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  isolation: isolate;
+  padding: clamp(12px, 1.35cqw, 24px);
+  text-shadow: 0 1px 4px #05070a;
+  font:
+    700 clamp(14px, 1.2cqw, 21px) / 1.14 'Barlow Condensed',
+    sans-serif;
+  background: #29343f center/cover;
+  touch-action: pan-y;
+}
+#course-list [data-course='sf'] {
+  background-image: url('./previews/sf.webp');
+}
+#course-list [data-course='rio'] {
+  background-image: url('./previews/rio.webp');
+}
+#course-list [data-course='london'] {
+  background-image: url('./previews/london.webp');
+}
+#course-list [data-course='sydney'] {
+  background-image: url('./previews/sydney.webp');
+}
+#course-list [data-course='tokyo'] {
+  background-image: url('./previews/tokyo.webp');
+}
+#course-list [data-course='paris'] {
+  background-image: url('./previews/paris.webp');
+}
+#course-list [data-course='cape'] {
+  background-image: url('./previews/cape.webp');
+}
+#course-list [data-course='shanghai'] {
+  background-image: url('./previews/shanghai.webp');
+}
+#course-list button::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(0deg, #080b10f5, #080b1088 37%, transparent 76%),
+    linear-gradient(180deg, #080b1077, transparent 24%);
+  z-index: -1;
+}
+#course-list button[aria-pressed='true'],
+#course-list button:hover {
+  border-color: var(--yellow);
+}
+#course-list button[aria-pressed='true']::before,
+#course-list button:hover::before {
+  box-shadow: inset 0 0 0 2px var(--yellow);
+}
+#course-list button:focus-visible {
+  outline-offset: 2px;
+  outline-width: 2px;
+}
+.num,
+.record {
+  position: absolute;
+  top: 0.86em;
+  right: 1em;
+  letter-spacing: 0.04em;
+}
+.num {
+  left: 1em;
+  right: auto;
+  color: white;
+}
+[aria-pressed='true'] .num {
+  background: var(--yellow);
+  color: var(--ink);
+  text-shadow: none;
+  padding: 0.1em 0.38em;
+  transform: skew(-7deg);
+}
+.destination strong {
+  display: block;
+  font:
+    400 clamp(20px, 2.18cqw, 39px) / 1.25 Anton,
+    sans-serif;
+  transform: skew(-6deg);
+  margin-bottom: 0.1em;
+}
+.conditions {
+  color: var(--yellow);
+  margin-top: 0.25em;
+}
+@media (max-aspect-ratio: 1/1) {
+  #course-list button {
+    width: calc((100% - var(--space)) / 2);
+    height: clamp(128px, 18.5cqh, 255px);
+  }
+  .destination strong {
+    font-size: clamp(21px, 3.6cqw, 34px);
+  }
+}
+@media (max-width: 600px) and (orientation: portrait) {
+  #course-list {
+    gap: 8px;
+  }
+  #course-list button {
+    width: 100%;
+    height: clamp(73px, (100cqh - var(--t) - var(--b) - 140px) / 8, 108px);
+    padding: 9px 12px 9px 46px;
+    background-color: #10141c;
+    background-size: 58% auto;
+    background-position: right 42%;
+    background-repeat: no-repeat;
+  }
+  #course-list button::before {
+    background: linear-gradient(90deg, #10141c 42%, #10141caa 51%, transparent 69%);
+  }
+  .num {
+    top: calc(50% - 0.65em);
+    left: 10px;
+  }
+  .conditions {
+    margin-top: 2px;
+  }
+  #courses {
+    gap: 14px;
+  }
+}
+@media (max-height: 540px) and (orientation: landscape) {
+  #course-list button {
+    height: clamp(108px, 32cqh, 167px);
+    padding: 9px;
+  }
+  .num,
+  .record {
+    top: 7px;
+  }
+  #course-list {
+    --space: 9px;
+  }
+  #course-list button::before {
+    background: linear-gradient(0deg, #080b10f8, #080b1091 49%, transparent);
+  }
+  .menu {
+    gap: 7px;
+  }
+  #home {
+    gap: 2.5cqh;
+  }
+  h1 {
+    width: min(38cqw, 69cqh);
+  }
+}
+
+[data-mode='finish'] #panel {
+  justify-items: start;
+  background: linear-gradient(90deg, #10171c66, transparent 58%);
+  backdrop-filter: none;
+}
+[data-mode='finish'] .sheet {
+  width: min(38cqw, 448px);
+}
+@media (max-aspect-ratio: 1/1) {
+  [data-mode='finish'] #panel {
+    place-items: end center;
+    background: linear-gradient(0deg, #10171c88, transparent 60%);
+  }
+  [data-mode='finish'] .sheet {
+    width: min(100%, 448px);
+    padding: 16px;
+  }
+  [data-mode='finish'] .options {
+    display: flex;
+    gap: 10px;
+    justify-content: center;
+  }
+  [data-mode='finish'] .action {
+    flex: 1;
+    min-width: 0;
+    padding: 0 4px;
+    font-size: 19px;
+    height: 46px;
   }
 }

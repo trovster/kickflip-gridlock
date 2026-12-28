@@ -4,9 +4,22 @@
 
 > **Bomb the hill. Beat the traffic.**
 
-[![Play Kickflip Gridlock](play-the-game.svg)](http://kickflip-gridlock.test)
+[![Play Kickflip Gridlock](play-the-game.svg)](https://kickflip-gridlock.games.trovster.com)
 
-Skate a 740 m hill inspired by San Francisco. Dodge oncoming traffic and swinging doors, launch over Broadway and tuck under a moving semi on Green Street. The six intersections each save a checkpoint after you clear the crossing and land.
+Start in London or choose another city on the home screen, then select **Drop in**. Each downhill route has its own traffic, slopes, weather and best score. Clear an intersection and land to bank a checkpoint. The game remembers your last city on this device.
+
+| City | Route | Landmark | Weather |
+| --- | ---: | --- | --- |
+| London | 705 m | Tower Bridge | River fog |
+| Paris | 765 m | Eiffel Tower | Sunset |
+| San Francisco | 740 m | Golden Gate Bridge | Afternoon sun |
+| Rio de Janeiro | 790 m | Start at Christ the Redeemer | Tropical sunrise |
+| Sydney | 810 m | Sydney Opera House | Clear skies |
+| Tokyo | 875 m | Tokyo Tower | Evening rain |
+| Cape Town | 830 m | Table Mountain | Coastal wind |
+| Shanghai | 930 m | Oriental Pearl Tower | Blue hour |
+
+The routes are fictional downhill courses inspired by each city. Open a particular level with `?course=london`, `paris`, `sf`, `rio`, `sydney`, `tokyo`, `cape` or `shanghai`.
 
 ## Controls
 
@@ -20,9 +33,9 @@ Skate a 740 m hill inspired by San Francisco. Dodge oncoming traffic and swingin
 | Duck | Hold S or down arrow | Hold Duck |
 | Pause | P or Escape | Tap pause |
 
-Follow the yellow chevrons to find a gap at each crossing. A flashing parked car is about to open a door. Holding forward adds up to 18 km/h. Release to coast. At the fourth intersection, keep near the middle and hold duck until you are clear of the trailer.
+Follow the yellow chevrons to find a gap at each crossing. A flashing parked car is about to open a door. Holding forward adds up to 18 km/h. Release to coast. When the trailer appears, keep near the middle and hold duck until you are clear.
 
-At the second intersection, ride up the ramp to launch automatically. Steer early in a jump to spin the rider and board together. Keep steering off the ramp for a second rotation. You can add a board trick during a spin. Tap a trick with the steering released for a kickflip, hold left for a heelflip or right for a 360 shove-it. Tricks slow the whole street. Tap again when the board finishes rotating to chain tricks.
+Ride up the ramp to launch automatically. Steer early in a jump to spin the rider and board together. Keep steering off the ramp for a second rotation. You can add a board trick during a spin. Tap a trick with the steering released for a kickflip, hold left for a heelflip or right for a 360 shove-it. Tricks slow the whole street. Tap again when the board finishes rotating to chain tricks.
 
 Each metre is worth 5 points. A landed trick is worth 500 points, the next in the same jump adds 1,000, and each successive trick adds another 500 to the previous trick's value. Clearing the ramp and slipping under the trailer each earn 1,000. A bail costs 250 points and retrying restores your last checkpoint. The best completed score is stored on the device.
 
@@ -38,4 +51,4 @@ Use Node.js 24 or newer. Run `npm ci`, then `npm run dev`. Open the Vite address
 - `npm run startup` generates the iOS startup artwork with Pillow. The Pages workflow runs this step before building.
 - `npm run preview` serves the production build. The service worker caches the game after its first load on HTTPS or localhost.
 
-The course and traffic are defined in [src/run.ts](src/run.ts). The buildings, vehicles, rider and distant bay are all procedural. See [the artwork guide](docs/artwork.md) for the title and sharing assets.
+The routes are defined in [src/courses.ts](src/courses.ts) and traffic in [src/run.ts](src/run.ts). The buildings, vehicles, rider and distant bay are all procedural. See [the artwork guide](docs/artwork.md) for the title and sharing assets.

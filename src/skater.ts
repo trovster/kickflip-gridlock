@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { Batch, lit, pi, shadow, span, type Point } from './geometry'
+import { dropBoard } from './drop'
 import { scuff, wipeout } from './wipeout'
 import { type Run, clamp, mix, smooth, slope, lift } from './run'
 
@@ -88,6 +89,8 @@ function board(print: T.Material) {
   const deck = b.mesh()
   const face: T.Mesh = base.mesh()
   face.geometry.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
+  // The end held in the hand becomes the rear kick after the drop.
+  face.geometry.rotateY(pi)
   face.material = print
   deck.add(face)
   return deck
@@ -486,34 +489,12 @@ export class Skater {
     this.body.position.set(0, 0, 0)
     this.body.rotation.set(0, 0, 0)
     this.contact.visible = this.skid.visible = this.dust.group.visible = false
-    this.shirt.position.set(0, 0.879, -0.016)
-    this.shirt.rotation.set(-0.05, 0.05, -0.033)
-    this.shirt.morphTargetInfluences!.fill(0)
-    this.shirt.morphTargetInfluences![2] = 1
-    this.head.position.set(0.021, 1.623, -0.08)
-    this.head.rotation.set(-0.04, -0.1, 0.022)
-    this.deck.position.set(-0.45, 0.485, -0.17)
-    this.deck.rotation.set(pi / 2, 0, 0, 'YXZ')
-    for (const { sign: s, thigh, shin, foot, arm, fore } of this.limbs) {
-      const hip = new T.Vector3(0.099 * s, 0.89, 0.013 * s)
-      const knee = new T.Vector3(0.14 * s, 0.497, -0.052 + 0.042 * s)
-      const ankle = new T.Vector3(0.193 * s, 0.092, 0.045 * s)
-      span(thigh, hip, knee)
-      span(shin, knee, ankle)
-      foot.rotation.set(0, pi / 2 - s * 0.22, 0)
-      foot.position.copy(ankle).add(new T.Vector3(0.021, -0.092, 0).applyQuaternion(foot.quaternion))
-      const shoulder = new T.Vector3(s * 0.2 + 0.016, 1.35, -0.015)
-      const elbow = new T.Vector3(s * 0.337, 1.059, 0.036)
-      const wrist = s < 0 ? new T.Vector3(-0.44, 0.967, -0.145) : new T.Vector3(0.32, 0.78, -0.047)
-      span(arm, shoulder, elbow)
-      span(fore, elbow, wrist)
-    }
+    dropBoard(this, 0, 0, 0, true)
   }
 
   pose(r: Run, time: number) {
-    const title = r.mode === 'title',
-      t = title ? time : r.clock
-    const turn = title ? -0.47 + 0.045 * Math.sin(t) : r.vx / 7.1
+    const t = r.clock
+    const turn = r.vx / 7.1
     const air = Math.sin(pi * r.progress),
       action = Math.sin(pi * r.flip)
     const duck = r.duck,
@@ -589,7 +570,7 @@ export class Skater {
 
       const shoulder = onShirt(s * 0.197, 0.471, 0)
       const spread = clamp(
-        (title ? 0.25 : 0.055) + Math.abs(turn) * 0.84 + action * 0.66 + 0.05 * Math.sin(4 * t + s) + 0.54 * Math.abs(twist),
+        0.055 + Math.abs(turn) * 0.84 + action * 0.66 + 0.05 * Math.sin(4 * t + s) + 0.54 * Math.abs(twist),
       )
       const upper = new T.Vector3(s * 0.53, -0.72, s * 0.53)
       const lower = new T.Vector3(-0.56 * s, -0.67, -0.44)
@@ -608,6 +589,7 @@ export class Skater {
       span(arm, shoulder, elbow)
       span(fore, elbow, wrist)
     }
+    if (r.mode === 'title' || r.dropping) dropBoard(this, r.mode === 'title' ? 0 : r.dropTime, pitch, time)
     this.dust.update(r)
     if (r.mode === 'crash') wipeout(this, r)
   }

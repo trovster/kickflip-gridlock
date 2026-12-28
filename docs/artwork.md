@@ -6,7 +6,7 @@ The game builds its models and textures locally. The street uses a single textur
 
 The fog shader in `src/atmosphere.ts` samples the directional shadow map along each viewing ray. The fog thins above the street, with warm light in the sun and cooler tones in the shade. Its sample count is lower on touch devices.
 
-The skater's shirt uses separate shapes for standing, riding, tucking and flipping in `src/skater.ts`. The crash animation in `src/wipeout.ts` starts from that pose and handles the roll, loose board and dust in road coordinates. Vehicle bodies, glass reflections and wheels are in `src/vehicles.ts`. Keep the seat height and the gap under the trailer in sync when editing the models.
+The skater's shirt uses separate shapes for standing, riding, tucking and flipping in `src/skater.ts`. The editor and start of a run share a standing pose in `src/drop.ts`. The drop ends in the regular riding pose, with the wheels touching down before either shoe lands. The crash animation in `src/wipeout.ts` starts from that pose and handles the roll, loose board and dust in road coordinates. Vehicle bodies, glass reflections and wheels are in `src/vehicles.ts`. Keep the seat height and the gap under the trailer in sync when editing the models.
 
 Run `sh scripts/marks.sh` with librsvg and ImageMagick to render the four PNG icons and transparent WebP logo. Run `npm run startup` with Python and Pillow to refresh the launch images. The launch and loading background is #171925.
 

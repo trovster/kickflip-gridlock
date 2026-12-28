@@ -858,3 +858,8 @@ dd {
     gap: 3cqh;
   }
 }
+@media (orientation: portrait) and (max-height: 640px) {
+  h1 {
+    width: min(80cqw, 37cqh);
+  }
+}

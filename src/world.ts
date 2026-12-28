@@ -7,7 +7,22 @@ import { skyline } from './landmarks'
 import { bay } from './bay'
 import { Shutter } from './shutter'
 import { atmosphere } from './atmosphere'
-import { course, road, slope, type Run, clamp, mix, smooth, truck, ramp, finish, fallDuration } from './run'
+import {
+  course,
+  road,
+  slope,
+  type Run,
+  clamp,
+  mix,
+  smooth,
+  truck,
+  ramp,
+  finish,
+  fallDuration,
+  dropDuration,
+  pushOff,
+  coastingSpeed,
+} from './run'
 
 const sunlight = new T.Vector3(-22, 29, -61)
 const hill = new T.Vector3(0, 0.17, 1).normalize()
@@ -102,12 +117,18 @@ export class World {
     this.city.add(this.backdrop, this.skyline.group, this.weather.lines)
     atmosphere(this.scene, matchMedia('(pointer:coarse)').matches, this.streetPlane, this.factors)
   }
-  draw(r: Run, time: number, intro = 0) {
+  draw(r: Run, time: number) {
     const { camera: cam, rider, sun } = this
-    const { s, x, y } = r,
-      title = r.mode === 'title',
-      portrait = clamp((1.4 - cam.aspect) / 0.77)
-    const poster = title ? 1 : intro
+    const { x, y } = r,
+      title = r.mode === 'title'
+    const start = title ? 0 : r.dropTime
+    const poster = 1 - smooth((start - 0.19) / (dropDuration - 0.19))
+    const portrait = mix(clamp((1.4 - cam.aspect) / 0.77), 1, cam.aspect <= 1 ? poster : 0)
+    // Integrate the push-off speed uphill of the starting line. Reach the
+    // normal coasting speed at zero metres, with the whole route still ahead.
+    const span = dropDuration - pushOff
+    const roll = clamp((start - pushOff) / span)
+    const s = r.s - coastingSpeed * span * (0.5 - roll ** 3 * (1 - 0.5 * roll))
     const idle = this.reduce.matches ? 0 : time
     const motion = this.reduce.matches ? 0 : 1
     const bottom = road(s)
@@ -120,7 +141,7 @@ export class World {
     this.weather.update(s, bottom, this.reduce.matches ? 0 : seconds)
     this.blocks(s)
     const coast = r.fallTime * (1 - r.fallTime / (2 * fallDuration)) * r.speed * 0.6
-    this.cars.update(s, r.clock + r.fallTime, x, coast)
+    this.cars.update(r.s, r.clock + r.fallTime, x, coast)
     // Move the sun's projection in whole shadow texels. Lamp posts, cables
     // and building edges then stay fixed on the asphalt as the camera moves.
     const target = sun.target.position.set(0, road(s + 30) + 3, -s - 30)
@@ -138,13 +159,17 @@ export class World {
     const low = smooth((s - truck + 31) / 13) * (1 - smooth((s - truck - 5) / 11)) * tuck
     const turn = r.vx / 7.1
     const air = Math.sin(r.progress * Math.PI)
-    const range = mix(4.76 + portrait * 1.32 - low * 1.68 + air * 0.3, 3.18 + portrait * 1.4, poster)
+    const range = mix(4.76 + portrait * 1.32 - low * 1.68 + air * 0.3, 3.81 + portrait * 1.58, poster)
     // Swing to a three-quarter view on a big flip, settling behind the deck before touchdown.
     const arc =
       r.big && r.combo
         ? motion * smooth(r.progress * 3) * smooth((1 - r.progress) * 3) * smooth((r.air - r.trickStart) * 2.7)
         : 0
-    const off = mix(-turn * 0.45 - arc * 1.78, -1.32 * (1 - portrait) + Math.sin(idle * 0.36) * 0.027, poster)
+    const off = mix(
+      -turn * 0.45 - arc * 1.78,
+      -1.15 * (1 - portrait) + 0.23 * portrait + Math.sin(idle * 0.36) * 0.027,
+      poster,
+    )
     // Follow the lip into the air without a sudden camera step on takeoff.
     const launch = r.big
       ? 1 - smooth((r.progress - 0.15) / 0.8)
@@ -153,7 +178,7 @@ export class World {
         : 0
     const rise = mix(
       3.06 + portrait * 0.38 - low * (2.14 + 0.18 * smooth((truck - s - 7) / 9)),
-      1.47 + 0.514 * portrait,
+      1.24 + 0.65 * portrait,
       poster,
     )
     const height = road(s - range) + rise + y * (0.52 + 0.46 * launch)
@@ -185,10 +210,12 @@ export class World {
     }
     if (course.id === 'rio' && s < 16) {
       const reveal = Math.max(poster, (1 - smooth(s / 13)) * (1 - 0.66 * portrait))
-      cam.fov += 17 * reveal
-      cam.rotation.x = mix(cam.rotation.x, 0.115 + 0.07 * portrait, reveal)
-      cam.rotation.y = mix(cam.rotation.y, -0.22 - 0.2 * portrait, reveal)
-      cam.position.y = mix(cam.position.y, bottom + 1.38 + portrait * 0.45, reveal)
+      cam.fov += (17 + 19 * portrait) * reveal
+      // Keep both the skater and Corcovado in view on a narrow screen.
+      cam.position.x -= 0.78 * portrait * reveal
+      cam.rotation.x = mix(cam.rotation.x, 0.115 - 0.05 * portrait, reveal)
+      cam.rotation.y = mix(cam.rotation.y, -0.22 - 0.145 * portrait, reveal)
+      cam.position.y = mix(cam.position.y, bottom + 1.38 + portrait * 0.31, reveal)
     }
     if (course.id !== 'sf' && s > finish - 52) {
       const reveal = smooth((s - finish + 52) / 48)
@@ -196,9 +223,13 @@ export class World {
       cam.position.z += 1.4 * reveal
       cam.rotation.x = mix(cam.rotation.x, 0.024, reveal)
     }
-    // Leave the board above the home controls on short portrait screens.
-    if (poster && cam.aspect < 1 && course.id !== 'rio') {
-      cam.rotation.x -= 0.078 * portrait * poster * smooth((810 - this.renderer.domElement.clientHeight)/150)
+    // Leave room for the logo above the helmet and the menu below the wheels.
+    if (poster && cam.aspect <= 1) {
+      const height = this.renderer.domElement.clientHeight
+      const short = smooth((800 - height) / 230)
+      const compact = smooth((655 - height) / 90)
+      cam.fov += (3 + 9 * short) * poster
+      cam.rotation.x -= (course.id === 'rio' ? 0.027 + 0.09 * compact : 0.005 + 0.032 * compact) * poster
     }
     // Leave the landmark visible beside the results, or above them on a phone.
     if (r.mode === 'finish') {
@@ -222,8 +253,8 @@ export class World {
       this.backdrop.position.x += 190 * opening
     }
     this.renderer.render(this.scene, cam)
-    if (r.mode === 'ride' && motion) {
-      this.shutter.apply(this.renderer, r.speed * (1 - intro) * (r.slow ? 0.43 : 1), grade - pitch, cam.fov, turn)
+    if (r.mode === 'ride' && motion && r.speed > 0) {
+      this.shutter.apply(this.renderer, r.speed * (r.slow ? 0.43 : 1), grade - pitch, cam.fov, turn)
     }
   }
 }

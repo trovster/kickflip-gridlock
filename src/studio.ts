@@ -1,17 +1,28 @@
 import * as T from 'three'
 import { paint, shadow, pi } from './geometry'
 import type { World } from './world'
+import { smooth, mix } from './run'
 
 export type View = 'outfit' | 'helmet' | 'deck'
+
+// Camera targets in the standing skater's space after turning to face the lens.
+// Keep the wrist and the front of the jeans in shot above the deck.
+const views = {
+  outfit: { at: new T.Vector3(0, 0.87, 0), height: 2.17, width: 1.68, tilt: 0.095, yaw: 0.29 },
+  helmet: { at: new T.Vector3(-0.021, 1.555, 0.08), height: 0.68, width: 0.59, tilt: 0.02, yaw: 1.06 },
+  deck: { at: new T.Vector3(0.364, 0.553, 0.17), height: 1.27, width: 0.92, tilt: 0.04, yaw: -0.21 },
+}
 
 // The dressing room borrows the live skater and WebGL context. A small
 // neutral studio keeps colour choices consistent in every city's weather.
 export class Studio {
   private scene = new T.Scene()
   private camera = new T.PerspectiveCamera(25, 1, 0.04, 48)
-  private turntable = new T.Group()
   private base = new T.Group()
-  private view: View = 'outfit'
+  private view = views.outfit
+  private shot = { ...views.outfit, at: views.outfit.at.clone() }
+  private from = { ...views.outfit, at: views.outfit.at.clone() }
+  private progress = 1
   private heightAvailable = 1
   private offset = 0
   private width = 1
@@ -19,9 +30,8 @@ export class Studio {
   private left = 0
   private bottom = 0
   private world: World
-  private target = 0
-  private angle = 0
-  private dirty = true
+  private target = views.outfit.yaw
+  private manual = false
   private measure: () => void
 
   constructor(world: World, frame: HTMLElement) {
@@ -36,14 +46,16 @@ export class Studio {
       this.height = preview.height
       this.left = bounds.left
       this.bottom = world.renderer.domElement.clientHeight - preview.bottom
-      this.dirty = true
+      this.camera.aspect = this.width / this.height
+      this.camera.fov = (360 / pi) * Math.atan((Math.tan((25 * pi) / 360) * this.height) / this.heightAvailable)
+      this.camera.updateProjectionMatrix()
     }
     new ResizeObserver(this.measure).observe(frame)
     const key = new T.DirectionalLight(0xfff5e8, 2.28)
     key.position.set(-3, 4, 3)
     const rim = new T.DirectionalLight(0xc8e4ff, 3.26)
     rim.position.set(3, 2, -3)
-    this.scene.add(key, rim, new T.HemisphereLight(0xe1eeff, 0xffd3ad, 1.42), this.turntable, this.base)
+    this.scene.add(key, rim, new T.HemisphereLight(0xe1eeff, 0xffd3ad, 1.42), this.base)
     this.scene.background = new T.Color(0x222830)
     const backdrop = paint(1024, 1024, (g) => {
       const light = g.createRadialGradient(520, 460, 30, 520, 460, 704)
@@ -91,51 +103,58 @@ export class Studio {
 
   open() {
     this.measure()
-    this.turntable.add(this.world.rider.root)
-    this.world.rider.studioClothes(true)
+    const rider = this.world.rider
+    this.scene.add(rider.root)
+    rider.stand()
+    rider.root.rotation.y = pi
+    rider.studioClothes(true)
+    this.shot = { ...views.outfit, at: views.outfit.at.clone() }
   }
   close() {
     const { rider, scene } = this.world
-    for (const part of rider.body.children) part.visible = true
     rider.studioClothes(false)
     scene.add(rider.root)
     rider.root.rotation.set(0, 0, 0)
   }
   focus(view: View) {
-    this.view = view
-    const { rider } = this.world
-    rider.stand()
-    for (const part of rider.body.children) part.visible = view !== 'deck' || part === rider.deck
-    if (view === 'helmet') rider.root.position.copy(rider.head.position).negate()
-    if (view === 'deck') rider.root.position.copy(rider.deck.position).negate()
-    this.base.visible = view === 'outfit'
-    this.target = this.angle = pi + (view === 'helmet' ? -1.03 : view === 'deck' ? 0.14 : -0.29)
-    this.dirty = true
+    this.view = views[view]
+    // Start from the live camera even when switching tabs partway through a zoom.
+    this.from = { ...this.shot, at: this.shot.at.clone() }
+    const delta = this.view.yaw - this.from.yaw
+    this.target = this.from.yaw + Math.atan2(Math.sin(delta), Math.cos(delta))
+    this.progress = 0
+    this.manual = false
   }
   turn(radians: number, immediate = false) {
-    this.target += radians
-    if (immediate || this.world.reduce.matches) this.angle = this.target
+    // Manual rotation takes over the orbit without stopping the camera's dolly.
+    this.target = (this.manual ? this.target : this.shot.yaw) - radians
+    this.manual = true
+    if (immediate || this.world.reduce.matches) this.shot.yaw = this.target
   }
   draw(dt: number) {
-    const { camera, width, height, view, world } = this
+    const { camera, width, height, view, world, from, shot } = this
     const { renderer } = world
-    this.angle = T.MathUtils.lerp(this.angle, this.target, 1 - Math.exp(-dt * 14))
-    this.turntable.rotation.y = this.angle
-    this.base.rotation.y = this.angle - pi
-    if (this.dirty) {
-      const tan = Math.tan((25 * pi) / 360)
-      camera.fov = (360 / pi) * Math.atan((tan * height) / this.heightAvailable)
-      camera.aspect = width / height
-      camera.updateProjectionMatrix()
-      const [focus, vertical, horizontal] =
-        view === 'outfit' ? [0.87, 2.17, 1.68] : view === 'helmet' ? [-0.09, 0.68, 0.59] : [0, 1.2, 1.17]
-      const fit = Math.max(vertical, (horizontal * this.heightAvailable) / width)
-      const distance = fit / (2 * tan)
-      const dy = (this.offset * fit) / this.heightAvailable
-      camera.position.set(0, focus - dy + distance * (view === 'outfit' ? 0.095 : 0.02), distance)
-      camera.lookAt(0, focus - dy, 0)
-      this.dirty = false
+    if (this.progress < 1) {
+      this.progress = world.reduce.matches ? 1 : Math.min(1, this.progress + dt / 0.56)
+      const t = smooth(this.progress)
+      shot.at.lerpVectors(from.at, view.at, t)
+      shot.height = mix(from.height, view.height, t)
+      shot.width = mix(from.width, view.width, t)
+      shot.tilt = mix(from.tilt, view.tilt, t)
+      if (!this.manual) shot.yaw = mix(from.yaw, this.target, t)
     }
+    if (this.manual) {
+      shot.yaw = mix(shot.yaw, this.target, 1 - Math.exp(-dt * 14))
+    }
+    const fit = Math.max(shot.height, (shot.width * this.heightAvailable) / width)
+    const distance = fit / (2 * Math.tan((25 * pi) / 360))
+    const y = shot.at.y - (this.offset * fit) / this.heightAvailable
+    camera.position.set(
+      shot.at.x + Math.sin(shot.yaw) * distance,
+      y + distance * shot.tilt,
+      shot.at.z + Math.cos(shot.yaw) * distance,
+    )
+    camera.lookAt(shot.at.x, y, shot.at.z)
     renderer.setViewport(this.left, this.bottom, width, height)
     renderer.render(this.scene, camera)
     renderer.setViewport(0, 0, renderer.domElement.clientWidth, renderer.domElement.clientHeight)

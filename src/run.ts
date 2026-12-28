@@ -9,8 +9,12 @@ export const ramp = { start: 0, lip: 0, x: 0, width: 5.6, height: 1.95 }
 export const lineRadius = 1
 export const doorBonus = 250
 export const carBonus = 500
+export const coastingSpeed = 11
 export const extraSpeed = 5
 export const fallDuration = 1.6
+export const wheelsDown = 0.54
+export const pushOff = 0.64
+export const dropDuration = 0.92
 export const clamp = (v: number, a = 0, b = 1) => Math.max(a, Math.min(b, v))
 export const smooth = (v: number) => clamp(v) ** 2 * (3 - 2 * clamp(v))
 export const mix = (a: number, b: number, t: number) => a + (b - a) * t
@@ -213,6 +217,8 @@ export class Run {
   duck = 0
   push = 0
   clock = 0
+  dropTime = dropDuration
+  private jumpQueued = false
   landed = 0
   air = 0
   duration = 0
@@ -242,9 +248,16 @@ export class Run {
   fallSide = 1
   save = { s: 0, points: 0, tricks: 0, cleared: 0, jumpedCars: 0, closeCalls: 0 }
   sound: (name: Cue) => void = () => {}
+  get dropping() {
+    return this.dropTime < dropDuration
+  }
   get speed() {
+    if (this.dropping) return coastingSpeed * smooth((this.dropTime - pushOff) / (dropDuration - pushOff))
     return (
-      11 + 6.95 * (1 - Math.exp(-this.s / 110)) - 1.15 * smooth(1 - Math.abs(this.s - truck) / 36) + this.push * extraSpeed
+      coastingSpeed +
+      6.95 * (1 - Math.exp(-this.s / 110)) -
+      1.15 * smooth(1 - Math.abs(this.s - truck) / 36) +
+      this.push * extraSpeed
     )
   }
   get falling() {
@@ -282,11 +295,12 @@ export class Run {
     }
   }
 
-  reset(checkpoint = false) {
+  reset(checkpoint = false, dropIn = false) {
     const save = this.save,
       crashes = this.crashes
     Object.assign(this, new Run(), { sound: this.sound, mode: 'ride' })
     if (checkpoint) Object.assign(this, save, { save, crashes })
+    if (dropIn && !this.s) this.dropTime = 0
   }
   message(text: string) {
     this.notice = text
@@ -300,6 +314,10 @@ export class Run {
   }
   jump(big = false) {
     if (this.mode !== 'ride' || this.inAir || this.duck > 0.4 || (this.onRamp && !big)) return
+    if (this.dropping) {
+      this.jumpQueued = true
+      return
+    }
     this.big = big
     this.air = this.combo = 0
     this.duration = big ? 1.88 : 0.91
@@ -332,6 +350,14 @@ export class Run {
       return
     }
     if (this.mode !== 'ride') return
+    if (this.dropping) {
+      const before = this.dropTime
+      this.dropTime = Math.min(dropDuration, before + dt)
+      if (before < wheelsDown && this.dropTime >= wheelsDown) this.sound('land')
+      if (this.dropping) return
+      if (this.jumpQueued) this.jump()
+      dt -= dropDuration - before
+    }
     dt *= this.slow ? 0.43 : 1
     this.clock += dt
     this.timer -= dt

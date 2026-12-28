@@ -1,4 +1,4 @@
-import type { Cue, Run } from './run'
+import { coastingSpeed, type Cue, type Run } from './run'
 
 // Filtered wheel noise, deck impacts, air rush and a two-tone truck horn.
 export class Sound {
@@ -40,9 +40,11 @@ export class Sound {
     }
     const volume =
       this.enabled && r.mode === 'ride'
-        ? r.inAir
-          ? 0.023
-          : 0.091 + 0.023 * Math.abs(r.vx / 7) + 0.008 * Math.sin(5 * r.s)
+        ? r.dropping
+          ? 0.091 * (r.speed / coastingSpeed)
+          : r.inAir
+            ? 0.023
+            : 0.091 + 0.023 * Math.abs(r.vx / 7) + 0.008 * Math.sin(5 * r.s)
         : 0
     this.rolling.gain.setTargetAtTime(volume, t, 0.04)
     this.filter.frequency.setTargetAtTime((r.slow ? 14 : 38) * r.speed, t, 0.05)

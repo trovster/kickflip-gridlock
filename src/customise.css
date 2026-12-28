@@ -238,8 +238,16 @@
     position: absolute;
     inset: var(--t) var(--r) auto var(--l);
   }
+  .locker header::before {
+    content: '';
+    position: absolute;
+    inset: calc(-1 * var(--t)) calc(-1 * var(--r)) -28px calc(-1 * var(--l));
+    background: linear-gradient(#0b1019aa, #0b101966 55%, transparent);
+    pointer-events: none;
+  }
   .locker h2 {
     font-size: clamp(27px, 4.2cqh, 51px);
+    text-shadow: 0 2px 5px #000a;
   }
   #gear-picker {
     height: clamp(183px, 24cqh, 321px);

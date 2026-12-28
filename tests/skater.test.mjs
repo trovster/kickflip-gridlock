@@ -1,8 +1,8 @@
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
-import { Box3, Vector3, Matrix4 } from 'three'
+import { Box3, Vector3, Matrix4, Scene } from 'three'
 import { modules } from './harness.mjs'
-import { Run, selectCourse, traffic, truck } from '../src/run.ts'
+import { Run, selectCourse, traffic, truck, wheelsDown, dropDuration } from '../src/run.ts'
 import { courseById } from '../src/courses.ts'
 
 selectCourse(courseById('sf'))
@@ -18,14 +18,93 @@ globalThis.document = {
 }
 const {
   server,
-  result: [{ Skater }, { vehicle }, { selectCourse: selectModelCourse }],
-} = await modules(['skater', 'vehicles', 'run'])
+  result: [{ Skater }, { vehicle }, { selectCourse: selectModelCourse }, { Studio }],
+} = await modules(['skater', 'vehicles', 'run', 'studio'])
 selectModelCourse(courseById('sf'))
 after(() => {
   delete globalThis.document
   return server.close()
 })
 const skater = new Skater()
+test('studio camera orbits and zooms while the rider stays in place holding the deck', t => {
+  globalThis.ResizeObserver = class { observe() {} }
+  t.after(() => { delete globalThis.ResizeObserver })
+  const rider = new Skater()
+  let camera
+  const renderer = {
+    domElement: { clientWidth: 1200, clientHeight: 700 },
+    setViewport() {},
+    render(scene, view) { camera = view },
+  }
+  const world = { rider, renderer, scene: new Scene(), reduce: { matches: false } }
+  const frame = { getBoundingClientRect: () => ({ top: 0, left: 0, bottom: 700, width: 600, height: 700 }) }
+  const studio = new Studio(world, { ...frame, parentElement: frame })
+  studio.open()
+  studio.focus('outfit')
+  studio.draw(1)
+  const start = camera.position.clone()
+  const angle = camera.quaternion.clone()
+  const deck = rider.deck.getWorldPosition(new Vector3())
+  studio.focus('helmet')
+  studio.draw(0.25)
+  const midway = camera.position.clone()
+  assert.ok(camera.quaternion.angleTo(angle) > 0.1)
+  assert.ok(midway.z < start.z)
+  studio.draw(1)
+  assert.ok(camera.position.z < midway.z)
+  studio.focus('deck')
+  studio.draw(0.2)
+  const interrupted = camera.position.clone()
+  studio.focus('outfit')
+  studio.draw(0)
+  assert.ok(camera.position.equals(interrupted))
+  world.reduce.matches = true
+  studio.focus('deck')
+  studio.draw(0)
+  assert.ok(camera.position.y < 0.8)
+  studio.turn(Math.PI / 2, true)
+  studio.draw(0)
+  assert.ok(rider.body.children.every(part => part.visible))
+  assert.ok(rider.deck.getWorldPosition(new Vector3()).equals(deck))
+  studio.close()
+  assert.equal(rider.root.parent, world.scene)
+})
+
+test('the deck leaves the hand, lands wheels first and meets both shoes without crossing the street surface', () => {
+  const model = new Skater()
+  const r = new Run()
+  function gripDistance() {
+    const hand = model.limbs[0].fore.localToWorld(new Vector3(0, 1, 0))
+    const tip = model.deck.localToWorld(new Vector3(0, 0.025, 0.478))
+    return hand.distanceTo(tip)
+  }
+  model.stand()
+  assert.ok(gripDistance() < 0.01)
+  model.pose(r, 0)
+  assert.ok(gripDistance() < 0.01)
+  const held = model.deck.quaternion.clone()
+  r.reset(false, true)
+  for (let i = 0; i <= 92; i++) {
+    r.dropTime = i / 100
+    model.pose(r, 0)
+    model.root.rotation.x = 0
+    model.root.updateMatrixWorld()
+    const board = new Box3().setFromObject(model.deck, true)
+    assert.ok(board.min.y >= -0.001, 'below grade at ' + r.dropTime)
+    if (i === 0) assert.ok(held.angleTo(model.deck.quaternion) < 0.001)
+    if (r.dropTime <= 0.23) assert.ok(gripDistance() < 0.01)
+    if (i === 40) {
+      assert.ok(gripDistance() > 0.15)
+      assert.ok(board.min.y > 0.1)
+    }
+    if (r.dropTime === wheelsDown) assert.ok(board.min.y < 0.005)
+    if (r.dropTime >= 0.8) {
+      for (const limb of model.limbs) assert.ok(Math.abs(limb.foot.position.y - model.deck.position.y) < 0.005)
+    }
+  }
+  assert.equal(r.dropTime, dropDuration)
+  assert.equal(model.shirt.morphTargetInfluences[2], 0)
+})
 test('changing clothes preserves the preview stance and the skater returns to riding', () => {
   const model = new Skater()
   const gear = { tee: 'red', legs: 'shorts', helmet: 'green', deck: 'girl' }

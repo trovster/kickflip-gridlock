@@ -6,7 +6,7 @@
 
 [![Play Kickflip Gridlock](play-the-game.svg)](https://kickflip-gridlock.games.trovster.com)
 
-Start in London or choose another city on the home screen, then select **Drop in**. Each downhill route has its own traffic, slopes, weather and best score. Clear an intersection and land to bank a checkpoint. The game remembers your last city on this device.
+Start in London or choose another city on the home screen, then select **Drop in**. The skater drops the board and pushes off before the distance counter starts. Checkpoint retries resume on the board. Each downhill route has its own traffic, slopes, weather and best score. Clear an intersection and land to bank a checkpoint. The game remembers your last city on this device.
 
 | City | Route | Landmark | Weather |
 | --- | ---: | --- | --- |
@@ -23,7 +23,7 @@ The routes are fictional downhill courses inspired by each city. Open a particul
 
 ## Edit skater
 
-Select **Edit skater** on the home screen. Drag the preview or use the left and right arrows to rotate the skater. Choose a T-shirt and bottoms, inspect the retro helmets or turn the deck over to see its graphic. Select **Full skater** for the whole outfit. **Save** keeps the look across cities and on this device. **Reset** restores the blue helmet, white T-shirt, denim jeans and Screaming Hand deck. Close with × or Escape to discard changes.
+Select **Edit skater** on the home screen. Drag the preview or use the left and right arrows to rotate the skater. Choose a T-shirt and bottoms. Select **Helmet** or **Deck** to move in for a closer look while the skater holds the board. Select **Full skater** for the whole outfit. **Save** keeps the look across cities and on this device. **Reset** restores the blue helmet, white T-shirt, denim jeans and Screaming Hand deck. Close with × or Escape to discard changes.
 
 ## Controls
 

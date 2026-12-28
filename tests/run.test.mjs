@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   Run, selectCourse, collision, traffic, position, doorAngle, escapeLines, lineRadius, junctions, truck, ramp, finish, road,
-  extraSpeed, fallDuration,
+  extraSpeed, fallDuration, wheelsDown, dropDuration,
 } from '../src/run.ts'
 import { courseById } from '../src/courses.ts'
 
@@ -16,6 +16,32 @@ function ride(s = 0, x = 1.8) {
   r.x = x
   return r
 }
+
+test('the drop starts from rest, pauses, and lands once before the race clock starts', () => {
+  const r = new Run()
+  const sounds = []
+  r.sound = cue => sounds.push(cue)
+  r.reset(false, true)
+  assert.equal(r.speed, 0)
+  r.step(wheelsDown - dt, 0, false)
+  r.mode = 'paused'
+  r.step(1, 0, false)
+  assert.equal(r.dropTime, wheelsDown - dt)
+  assert.deepEqual(sounds, [])
+  r.mode = 'ride'
+  r.step(2 * dt, 0, false)
+  assert.deepEqual(sounds, ['land'])
+  r.jump()
+  assert.equal(r.inAir, false)
+  while (r.dropTime + dt < dropDuration) r.step(dt, 1, true, true)
+  assert.equal(r.s + r.score + r.clock, 0)
+  assert.equal(r.push + r.duck + r.vx, 0)
+  r.step(dt, 0, false)
+  assert.equal(r.dropping, false)
+  assert.equal(r.inAir, true)
+  assert.ok(r.s > 0 && r.s < 0.1)
+  assert.deepEqual(sounds, ['land', 'pop'])
+})
 
 function clearHill(forward) {
   const r = ride()
@@ -184,7 +210,8 @@ test('a checkpoint restores only banked progress after a collision', () => {
   r.x = 5
   for (let i = 0; i < 30; i++) r.step(dt, 0, false)
   assert.equal(r.mode, 'crash')
-  r.reset(true)
+  r.reset(true, true)
+  assert.equal(r.dropping, false)
   assert.equal(r.s, save.s)
   assert.equal(r.points, 500)
   assert.equal(r.jumpedCars, 1)

@@ -2,20 +2,7 @@ import '@fontsource/anton/latin-400.css'
 import '@fontsource/barlow-condensed/latin-700.css'
 import './style.css'
 import { courses, courseById, bestKey, type Course } from './courses'
-import {
-  course,
-  selectCourse,
-  ramp,
-  Run,
-  extraSpeed,
-  fallDuration,
-  finish,
-  junctions,
-  moves,
-  smooth,
-  tips,
-  truck,
-} from './run'
+import { course, selectCourse, ramp, Run, extraSpeed, fallDuration, finish, junctions, moves, tips, truck } from './run'
 import { World } from './world'
 import { Haptics } from './Haptics'
 import { Sound } from './sound'
@@ -72,7 +59,6 @@ let help = false,
   editing = false,
   choosing = false,
   best = 0,
-  intro = 0,
   panelTime = 0
 try {
   sound.enabled = localStorage.getItem('kickflip-gridlock-audio') !== 'off'
@@ -165,9 +151,9 @@ function show() {
 }
 function start(retry = false) {
   sound.unlock()
-  intro = r.mode === 'title' && !world.reduce.matches ? 0.76 : 0
-  r.reset(retry)
+  r.reset(retry, !world.reduce.matches)
   show()
+  updateHUD()
 }
 function pause() {
   if (r.mode !== 'ride') return
@@ -400,6 +386,7 @@ refreshCourse()
 const route = el('route').querySelector('i')!,
   speedBar = document.querySelector<HTMLElement>('.speed i')!
 function cue() {
+  if (r.dropping) return ''
   if (r.slow) return moves[r.move] + '  ×' + r.combo + '  ·  Slow-mo'
   if (r.s > truck - 53 && r.s < truck + 2)
     return r.s < truck - 25 ? 'Semi ahead  ·  Stay central' : touch ? 'Hold duck!' : 'Hold ↓ to duck!'
@@ -439,7 +426,6 @@ function frame(now: number) {
   last = now
   const playing = r.mode === 'ride'
   if (playing) {
-    intro = Math.max(0, intro - dt)
     while (dt > 0) {
       const step = Math.min(1 / 120, dt)
       r.step(step, steer(), down('duck'), down('forward'))
@@ -466,7 +452,7 @@ function frame(now: number) {
     if (!r.falling) show()
   }
   if (editing) editor.draw(dt)
-  else world.draw(r, now / 1000, smooth(intro / 0.76))
+  else world.draw(r, now / 1000)
   requestAnimationFrame(frame)
 }
 soundState()

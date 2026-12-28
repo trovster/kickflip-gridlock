@@ -19,6 +19,7 @@ import {
 import { World } from './world'
 import { Haptics } from './Haptics'
 import { Sound } from './sound'
+import { customise } from './customise'
 
 if ((navigator as Navigator & { standalone?: boolean }).standalone) {
   const root = document.documentElement
@@ -62,7 +63,13 @@ for (const event of ['gesturestart', 'gesturechange', 'contextmenu'])
 
 await Promise.all([document.fonts.load('400 90px Anton'), document.fonts.load('700 60px "Barlow Condensed"')])
 const world = new World(canvas)
+const editor = customise(world, haptics, () => {
+  editing = false
+  show()
+  el('edit-skater').focus({ preventScroll: true })
+})
 let help = false,
+  editing = false,
   choosing = false,
   best = 0,
   intro = 0,
@@ -92,11 +99,12 @@ function show() {
   release()
   const { mode } = r
   const overlay = help || (mode !== 'ride' && mode !== 'title' && !r.falling)
-  app.dataset.mode = choosing ? 'levels' : help ? 'help' : r.falling ? 'fall' : mode
+  app.dataset.mode = editing ? 'edit' : choosing ? 'levels' : help ? 'help' : r.falling ? 'fall' : mode
   el('hud').hidden = mode !== 'ride'
   el('courses').inert = !choosing
   el('levels').setAttribute('aria-expanded', String(choosing))
-  el('home').hidden = choosing || help || mode !== 'title'
+  el('edit-skater').setAttribute('aria-expanded', String(editing))
+  el('home').hidden = editing || choosing || help || mode !== 'title'
   el('panel').hidden = !overlay
   el('pause').hidden = mode !== 'ride'
   el('expand').hidden = !document.fullscreenEnabled
@@ -125,6 +133,14 @@ function show() {
         ' &nbsp; / &nbsp; ' +
         r.crashes +
         (r.crashes === 1 ? ' bail' : ' bails') +
+        (r.jumpedCars || r.closeCalls
+          ? '<br>' +
+            r.jumpedCars +
+            (r.jumpedCars === 1 ? ' car jump' : ' car jumps') +
+            ' &nbsp; / &nbsp; ' +
+            r.closeCalls +
+            (r.closeCalls === 1 ? ' close call' : ' close calls')
+          : '') +
         (won ? '<br>Best &nbsp; ' + best.toLocaleString('en-GB') : '')
     el('primary').querySelector('span')!.textContent = help
       ? 'Got it'
@@ -186,6 +202,11 @@ function control(id: string, action: () => void) {
   node.addEventListener('click', action)
 }
 control('start', () => start())
+control('edit-skater', () => {
+  editing = true
+  show()
+  editor.open()
+})
 control('help', () => {
   help = true
   show()
@@ -245,6 +266,10 @@ const mapping: Record<string, string> = {
 addEventListener('keydown', (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey) return
   const k = e.code
+  if (editing) {
+    editor.key(e)
+    return
+  }
   if (choosing) {
     if (k === 'Escape') closeCourses()
     if (k.startsWith('Arrow')) {
@@ -398,6 +423,8 @@ function cue() {
 function updateHUD() {
   el('speed').textContent = String(Math.round(r.speed * 3.6))
   el('points').textContent = r.score.toLocaleString('en-GB')
+  const bonus = r.bonusTime > 0 ? r.bonus : ''
+  if (el('bonus').textContent !== bonus) el('bonus').textContent = bonus
   speedBar.style.transform = 'scaleX(' + r.speed / (18 + extraSpeed) + ')'
   route.style.transform = 'scaleX(' + r.s / finish + ')'
   const label = r.inAir ? 'Trick' : 'Jump'
@@ -438,7 +465,8 @@ function frame(now: number) {
     sound.update(r)
     if (!r.falling) show()
   }
-  world.draw(r, now / 1000, smooth(intro / 0.76))
+  if (editing) editor.draw(dt)
+  else world.draw(r, now / 1000, smooth(intro / 0.76))
   requestAnimationFrame(frame)
 }
 soundState()

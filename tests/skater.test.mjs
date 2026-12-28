@@ -12,7 +12,10 @@ const graphics = {
   createRadialGradient: () => ({ addColorStop() {} }),
   fillRect() {},
 }
-globalThis.document = { createElement: () => ({ getContext: () => graphics }) }
+globalThis.document = {
+  createElement: () => ({ getContext: () => graphics }),
+  createElementNS: () => ({ addEventListener() {}, removeEventListener() {} }),
+}
 const {
   server,
   result: [{ Skater }, { vehicle }, { selectCourse: selectModelCourse }],
@@ -23,6 +26,29 @@ after(() => {
   return server.close()
 })
 const skater = new Skater()
+test('changing clothes preserves the preview stance and the skater returns to riding', () => {
+  const model = new Skater()
+  const gear = { tee: 'red', legs: 'shorts', helmet: 'green', deck: 'girl' }
+  model.dress(gear)
+  model.stand()
+  model.dress({ ...gear, tee: 'blue', legs: 'chinos' })
+  assert.equal(model.shirt.morphTargetInfluences[2], 1)
+  const r = new Run()
+  r.reset()
+  model.pose(r, 0)
+  assert.equal(model.shirt.morphTargetInfluences[2], 0)
+  assert.equal(model.contact.visible, true)
+})
+
+test('the deck print follows the rounded edges without folding across the centre', () => {
+  const { uv, position } = skater.deck.children[0].geometry.attributes
+  assert.equal(uv.count, position.count)
+  for (let i = 0; i < uv.count; i += 4) {
+    assert.ok(uv.getX(i) > uv.getX(i + 1) && uv.getX(i + 3) > uv.getX(i + 2))
+    assert.ok(uv.getY(i) > uv.getY(i + 3))
+  }
+})
+
 function pose(r) {
   skater.pose(r, r.clock)
   skater.root.updateMatrixWorld()

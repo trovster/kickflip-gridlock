@@ -822,3 +822,39 @@ dd {
     height: 46px;
   }
 }
+
+#bonus:not(:empty) {
+  width: max-content;
+  margin-top: 12px;
+  background: var(--yellow);
+  color: var(--ink);
+  font-family: Anton, sans-serif;
+  font-weight: 400;
+  font-size: clamp(15px, 2.6vmin, 26px);
+  text-shadow: none;
+  text-transform: uppercase;
+  padding: 0.33em 0.6em;
+  transform: skew(-7deg);
+}
+@media (max-aspect-ratio: 1/1) {
+  #home {
+    padding-bottom: var(--b);
+  }
+  .menu {
+    gap: clamp(6px, 1.12cqh, 12px);
+  }
+  #bonus:not(:empty) {
+    position: absolute;
+    top: 0;
+    left: calc(100% + 11px);
+    margin-top: 0;
+  }
+}
+@media (orientation: landscape) and (max-height: 415px) {
+  h1 {
+    width: min(36cqw, 60cqh);
+  }
+  #home {
+    gap: 3cqh;
+  }
+}

@@ -196,6 +196,10 @@ export class World {
       cam.position.z += 1.4 * reveal
       cam.rotation.x = mix(cam.rotation.x, 0.024, reveal)
     }
+    // Leave the board above the home controls on short portrait screens.
+    if (poster && cam.aspect < 1 && course.id !== 'rio') {
+      cam.rotation.x -= 0.078 * portrait * poster * smooth((810 - this.renderer.domElement.clientHeight)/150)
+    }
     // Leave the landmark visible beside the results, or above them on a phone.
     if (r.mode === 'finish') {
       if (course.id === 'shanghai') {

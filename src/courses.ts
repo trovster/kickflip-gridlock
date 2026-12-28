@@ -39,7 +39,7 @@ export const courses: Course[] = [
   },
   {
     id: 'sf', city: 'San Francisco', country: 'USA', landmark: 'Golden Gate Bridge', weather: 'Afternoon sun',
-    seed: 89, left: false, finish: 740, junctions: [82, 196, 310, 424, 538, 652],
+    seed: 89, left: false, finish: 780, junctions: [82, 196, 310, 424, 538, 652],
     grades: [0.19, 0.21, 0.175, 0.22, 0.185, 0.2, 0.14],
     crossings: [-1.72, 'ramp', 1.78, 'truck', 4.87, -4.94], rampX: 1.8,
     streets: ['Pacific', 'Broadway', 'Vallejo', 'Green', 'Union', 'Filbert'],
@@ -75,10 +75,10 @@ export const courses: Course[] = [
   },
   {
     id: 'cape', city: 'Cape Town', country: 'South Africa', landmark: 'Table Mountain', weather: 'Coastal wind',
-    seed: 773, left: true, finish: 830, junctions: [109, 231, 343, 477, 591, 704],
-    grades: [0.225, 0.175, 0.21, 0.188, 0.154, 0.2, 0.105],
-    crossings: [-4.8, 'truck', 1.75, 4.75, 'ramp', -1.85], rampX: -2.75,
-    streets: ['Kloof St', 'Long St', 'Bree St', 'Wale St', 'Strand St', 'Buitengracht'],
+    seed: 773, left: true, finish: 900, junctions: [109, 231, 343, 477, 591, 704, 799],
+    grades: [0.225, 0.175, 0.21, 0.188, 0.154, 0.2, 0.138, 0.105],
+    crossings: [-4.8, 'truck', 1.75, 4.75, 'ramp', -1.85, 4.8], rampX: -2.75,
+    streets: ['Kloof St', 'Long St', 'Bree St', 'Wale St', 'Strand St', 'Buitengracht', 'Dock Rd'],
     shops: ['KOFFIE', 'CAPE SPICE', 'BAKERY', 'ARTS', 'ROASTERY', 'MARKET', 'SURF', 'FRESH FISH',
       'BILTONG', 'CYCLES', 'DELI', 'CAFÉ', 'BOOKS', 'BLOMME', 'KIOSK', 'BREAD'],
   },

@@ -12,14 +12,18 @@ Start in London or choose another city on the home screen, then select **Drop in
 | --- | ---: | --- | --- |
 | London | 705 m | Tower Bridge | River fog |
 | Paris | 765 m | Eiffel Tower | Sunset |
-| San Francisco | 740 m | Golden Gate Bridge | Afternoon sun |
+| San Francisco | 780 m | Golden Gate Bridge | Afternoon sun |
 | Rio de Janeiro | 790 m | Start at Christ the Redeemer | Tropical sunrise |
 | Sydney | 810 m | Sydney Opera House | Clear skies |
 | Tokyo | 875 m | Tokyo Tower | Evening rain |
-| Cape Town | 830 m | Table Mountain | Coastal wind |
+| Cape Town | 900 m | Table Mountain | Coastal wind |
 | Shanghai | 930 m | Oriental Pearl Tower | Blue hour |
 
 The routes are fictional downhill courses inspired by each city. Open a particular level with `?course=london`, `paris`, `sf`, `rio`, `sydney`, `tokyo`, `cape` or `shanghai`.
+
+## Edit skater
+
+Select **Edit skater** on the home screen. Drag the preview or use the left and right arrows to rotate the skater. Choose a T-shirt and bottoms, inspect the retro helmets or turn the deck over to see its graphic. Select **Full skater** for the whole outfit. **Save** keeps the look across cities and on this device. **Reset** restores the blue helmet, white T-shirt, denim jeans and Screaming Hand deck. Close with × or Escape to discard changes.
 
 ## Controls
 
@@ -37,7 +41,7 @@ Follow the yellow chevrons to find a gap at each crossing. A flashing parked car
 
 Ride up the ramp to launch automatically. Steer early in a jump to spin the rider and board together. Keep steering off the ramp for a second rotation. You can add a board trick during a spin. Tap a trick with the steering released for a kickflip, hold left for a heelflip or right for a 360 shove-it. Tricks slow the whole street. Tap again when the board finishes rotating to chain tricks.
 
-Each metre is worth 5 points. A landed trick is worth 500 points, the next in the same jump adds 1,000, and each successive trick adds another 500 to the previous trick's value. Clearing the ramp and slipping under the trailer each earn 1,000. A bail costs 250 points and retrying restores your last checkpoint. The best completed score is stored on the device.
+Each metre is worth 5 points. A landed trick is worth 500 points, the next in the same jump adds 1,000, and each successive trick adds another 500 to the previous trick's value. Clearing the ramp and slipping under the trailer each earn 1,000. Passing within 55 cm of an open door on the ground earns 250 points. Jumping a car earns 500 points per car when you land safely, including cars cleared on a ramp jump. A bail costs 250 points and retrying restores your last checkpoint. The best completed score is stored on the device.
 
 After a collision, press Enter or Space to skip the fall and go straight to the retry screen. The game skips the fall automatically when reduced motion is enabled on your device.
 

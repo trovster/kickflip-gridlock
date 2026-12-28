@@ -7,6 +7,8 @@ export let junctions: number[], finish: number, truck: number
 export let escapeLines: { start: number; at: number; x: number }[]
 export const ramp = { start: 0, lip: 0, x: 0, width: 5.6, height: 1.95 }
 export const lineRadius = 1
+export const doorBonus = 250
+export const carBonus = 500
 export const extraSpeed = 5
 export const fallDuration = 1.6
 export const clamp = (v: number, a = 0, b = 1) => Math.max(a, Math.min(b, v))
@@ -92,6 +94,8 @@ function sanFrancisco() {
   drive(682, 5, 4, 'taxi')
   drive(699, -1.85, 1)
   drive(720, 1.75, 6, 'coupe')
+  drive(737, -5, 2, 'van')
+  drive(758, 5, 4, 'taxi')
 }
 
 function cityTraffic() {
@@ -170,6 +174,8 @@ export function position(car: Vehicle, s: number) {
   return car.cross ? { x: car.lane + advance, at: car.meet } : { x: car.lane, at: car.meet + advance }
 }
 export const doorAngle = (car: Vehicle, s: number) => (car.door ? smooth((s - car.meet + 18) / 6) * 1.42 : 0)
+const doorDepth = 1.17
+const doorReach = (car: Vehicle, s: number) => 1.18 + 1.45 * Math.sin(doorAngle(car, s))
 export type Hit = 'car' | 'crossing' | 'door' | 'truck' | 'wheels'
 export function collision(car: Vehicle, s: number, x: number, y: number, duck: number): Hit | undefined {
   const pos = position(car, s),
@@ -181,7 +187,7 @@ export function collision(car: Vehicle, s: number, x: number, y: number, duck: n
     if (duck < 0.66 || y > 0.05) return 'truck'
     return
   }
-  if (dz < 1.17 && car.door && dx < 1.18 + 1.45 * Math.sin(doorAngle(car, s)) && y < 1.32) return 'door'
+  if (dz < doorDepth && car.door && dx < doorReach(car, s) && y < 1.32) return 'door'
   if (car.kind === 'bus') return dx < 1.34 && dz < 4.54 && y < 4.3 ? 'car' : undefined
   const van = car.kind === 'van'
   if (y > (van ? 2.1 : car.kind === 'coupe' ? 1.25 : car.kind === 'taxi' ? 1.64 : 1.43)) return
@@ -223,13 +229,18 @@ export class Run {
   points = 0
   crashes = 0
   tricks = 0
+  jumpedCars = 0
+  closeCalls = 0
+  private airborneCars = 0
+  bonus = ''
+  bonusTime = 0
   cleared = 0
   notice = ''
   timer = 0
   cause: Hit = 'car'
   fallTime = 0
   fallSide = 1
-  save = { s: 0, points: 0, tricks: 0, cleared: 0 }
+  save = { s: 0, points: 0, tricks: 0, cleared: 0, jumpedCars: 0, closeCalls: 0 }
   sound: (name: Cue) => void = () => {}
   get speed() {
     return (
@@ -281,6 +292,12 @@ export class Run {
     this.notice = text
     this.timer = 1.12
   }
+  private reward(label: string, points: number) {
+    this.points += points
+    this.bonus = label + '  +' + points.toLocaleString('en-GB')
+    this.bonusTime = 1.4
+    this.sound('clear')
+  }
   jump(big = false) {
     if (this.mode !== 'ride' || this.inAir || this.duck > 0.4 || (this.onRamp && !big)) return
     this.big = big
@@ -318,6 +335,7 @@ export class Run {
     dt *= this.slow ? 0.43 : 1
     this.clock += dt
     this.timer -= dt
+    this.bonusTime -= dt
     this.landed = Math.max(0, this.landed - dt)
     this.spinning = Math.max(0, this.spinning - dt)
     this.push = mix(this.push, Number(forward), 1 - Math.exp(-dt * (forward ? 3.2 : 2.4)))
@@ -353,6 +371,7 @@ export class Run {
       this.y = (this.big ? ramp.height * (1 - t) : 0) + (this.big ? 15.6 : 7.55) * t * (1 - t)
       if (t >= 1) this.touchDown()
     }
+    let closeCall = false
     for (const car of traffic) {
       if (Math.abs(car.meet - this.s) > 10) continue
       const hit = collision(car, this.s, this.x, this.y, this.duck)
@@ -368,6 +387,25 @@ export class Run {
         this.sound('bail')
         return
       }
+      // Cross the centre of the vehicle once, above its roof. A jump that
+      // clips another car before landing never earns the pending points.
+      if (this.inAir && last < car.meet && this.s >= car.meet && car.kind !== 'semi') {
+        const dx = Math.abs(position(car, this.s).x - this.x)
+        if (dx < (car.cross ? 2.06 : 0.9)) this.airborneCars++
+      }
+      if (car.door && !this.inAir && last < car.meet + doorDepth && this.s >= car.meet + doorDepth) {
+        const gap = Math.abs(car.lane - this.x) - doorReach(car, this.s)
+        if (gap >= 0 && gap <= 0.55) closeCall = true
+      }
+    }
+    if (closeCall) {
+      this.closeCalls++
+      this.reward('Close call', doorBonus)
+    }
+    if (!this.inAir && this.airborneCars) {
+      this.jumpedCars += this.airborneCars
+      this.reward(this.airborneCars === 1 ? 'Car jump' : this.airborneCars + ' car jumps', this.airborneCars * carBonus)
+      this.airborneCars = 0
     }
     if (last < truck - 50 && this.s >= truck - 50) this.sound('horn')
     if (this.cleared < junctions.length && this.s > junctions[this.cleared] + 7) {
@@ -385,6 +423,8 @@ export class Run {
         points: this.points,
         tricks: this.tricks,
         cleared: this.cleared,
+        jumpedCars: this.jumpedCars,
+        closeCalls: this.closeCalls,
       }
     }
     if (this.s === finish) {

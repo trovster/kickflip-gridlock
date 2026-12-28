@@ -19,12 +19,12 @@
     <meta property="og:image:type" content="image/jpeg" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="Kickflip Gridlock. A skateboarder in a red helmet races downhill towards the Golden Gate Bridge." />
+    <meta property="og:image:alt" content="Kickflip Gridlock. A skateboarder in a blue helmet races downhill towards the Golden Gate Bridge." />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="Kickflip Gridlock" />
     <meta name="twitter:description" content="Bomb the hill. Beat the traffic." />
     <meta name="twitter:image" content="__SITE_URL__assets/img/og-image.jpg" />
-    <meta name="twitter:image:alt" content="Kickflip Gridlock. A skateboarder in a red helmet races downhill towards the Golden Gate Bridge." />
+    <meta name="twitter:image:alt" content="Kickflip Gridlock. A skateboarder in a blue helmet races downhill towards the Golden Gate Bridge." />
     <link rel="canonical" href="__SITE_URL__" />
     <link rel="icon" type="image/png" sizes="32x32" href="%BASE_URL%assets/ui/favicon-32.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="%BASE_URL%assets/ui/apple-touch-icon.png" />
@@ -111,6 +111,7 @@
         <div class="menu">
           <button class="action" id="start"><svg viewBox="0 0 24 24"><path d="M5 2 22 12 5 22Z" fill="currentColor"/></svg><span>Drop in</span></button>
           <button class="action alt" id="levels" aria-controls="courses" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="m2 5 7-3 6 3 7-3v17l-7 3-6-3-7 3zM9 2v17m6-14v17"/></svg><span>Choose level</span></button>
+          <button class="action alt" id="edit-skater" aria-controls="customise" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M8 3 2 6l2 6 3-1v10h10V11l3 1 2-6-6-3q-4 6-8 0Z"/></svg><span>Edit skater</span></button>
           <button class="action alt" id="help"><svg viewBox="0 0 24 24"><path d="M8 6h8c3 0 4 1 5 5l1 6c0 4-3 4-5 1l-2-2H9l-2 2c-2 3-5 3-5-1l1-6c1-4 2-5 5-5Zm-2 5h5M8.5 8.5v5M15 12h.1M18 10h.1"/></svg><span>How to play</span></button>
         </div>
         <div class="place"><svg viewBox="0 0 24 24"><path d="M12 22C7 15 4 13 4 9a8 8 0 1116 0c0 4-3 6-8 13Z"/><circle cx="12" cy="9" r="2.6"/></svg><span id="location"></span></div>
@@ -122,10 +123,38 @@
         </header>
         <div id="course-list"></div>
       </section>
+      <section id="customise" hidden aria-labelledby="edit-title">
+        <div class="preview">
+          <div id="skater-stage" role="img" aria-label="Skater preview. Drag or press left and right to rotate."></div>
+          <div class="turn-controls">
+            <button id="rotate-left" class="circle" aria-label="Rotate left"><svg viewBox="0 0 24 24"><path d="m7 6-4 4 4 4M3 10h10a6 6 0 0 1 0 12" transform="translate(1 -2)"/></svg></button>
+            <span>Drag to spin</span>
+            <button id="rotate-right" class="circle" aria-label="Rotate right"><svg viewBox="0 0 24 24"><path d="m7 6-4 4 4 4M3 10h10a6 6 0 0 1 0 12" transform="translate(23 -2) scale(-1 1)"/></svg></button>
+          </div>
+          <button id="inspect" hidden><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m16 16 5 5"/></svg><span>Full skater</span></button>
+        </div>
+        <div class="locker">
+          <header>
+            <h2 id="edit-title">Edit <em>skater</em></h2>
+            <button id="cancel-skater" class="circle" aria-label="Cancel changes"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></svg></button>
+          </header>
+          <div class="gear-tabs" role="group" aria-label="Edit skater">
+            <button data-view="outfit">Outfit</button>
+            <button data-view="helmet">Helmet</button>
+            <button data-view="deck">Deck</button>
+          </div>
+          <div id="gear-picker"></div>
+          <footer>
+            <button class="action alt" id="reset-skater">Reset</button>
+            <button class="action" id="save-skater"><svg viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></svg>Save</button>
+          </footer>
+        </div>
+      </section>
       <div id="hud" hidden>
         <div class="score">
           <strong id="points">0</strong> <small>PTS</small>
           <div id="route" aria-label="Downhill progress"><i></i></div>
+          <div id="bonus" role="status"></div>
         </div>
         <div id="cue" role="status"></div>
         <div class="speed"><strong id="speed">40</strong> km/h<div><i></i></div></div>
@@ -154,7 +183,7 @@
               <dt>Duck</dt><dd><span class="keys">Hold ↓ or S</span><span class="touch">Hold Duck</span></dd>
             </dl>
             <p>Steer in the air to spin. Add a trick for slow motion. Ride the ramp for extra air.</p>
-            <p>Duck under the semi.</p>
+            <p>Duck under the semi. Pass close to an open door for 250 points or jump a car and land for 500.</p>
           </div>
           <p id="reason"></p>
           <div id="stats"></div>

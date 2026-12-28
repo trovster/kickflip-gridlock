@@ -5,6 +5,7 @@ import { Run, selectCourse, truck, ramp, road, traffic, finish, escapeLines, lin
 
 test('the picker starts in London and keeps a stable order for all eight cities', () => {
   assert.deepEqual(courses.map(c => c.id), ['london', 'paris', 'sf', 'rio', 'sydney', 'tokyo', 'cape', 'shanghai'])
+  assert.ok(courses.every((c, i) => !i || c.finish > courses[i - 1].finish))
   assert.equal(courseById(null).country, 'England')
   assert.equal(courseById('unknown').id, 'london')
   assert.equal(courseById('shanghai').landmark, 'Oriental Pearl Tower')
@@ -60,7 +61,10 @@ for (const c of courses.filter(c => c.id !== 'sf')) {
         run.step(1 / 120, Math.abs(offset) < 0.04 ? 0 : Math.sign(offset), s >= truck - 25 && s < truck + 6, fast)
       }
       assert.equal(run.mode, 'finish', run.cause + ' at ' + run.s + ', x ' + run.x + ', fast ' + fast)
-      assert.equal(run.score, c.finish * 5 + 2000)
+      // The Sydney ramp threads a gap. The others pass over one car.
+      const cars = c.id === 'sydney' ? 0 : 1
+      assert.equal(run.jumpedCars, cars)
+      assert.equal(run.score, c.finish * 5 + 2000 + cars * 500)
       assert.equal(run.save.cleared, c.junctions.length)
     }
   })

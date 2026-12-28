@@ -6,13 +6,17 @@ The game builds its models and textures locally. The street uses a single textur
 
 The fog shader in `src/atmosphere.ts` samples the directional shadow map along each viewing ray. The fog thins above the street, with warm light in the sun and cooler tones in the shade. Its sample count is lower on touch devices.
 
-The skater's shirt uses separate shapes for riding, tucking and flipping in `src/skater.ts`. The crash animation in `src/wipeout.ts` starts from that pose and handles the roll, loose board and dust in road coordinates. Vehicle bodies, glass reflections and wheels are in `src/vehicles.ts`. Keep the seat height and the gap under the trailer in sync when editing the models.
+The skater's shirt uses separate shapes for standing, riding, tucking and flipping in `src/skater.ts`. The crash animation in `src/wipeout.ts` starts from that pose and handles the roll, loose board and dust in road coordinates. Vehicle bodies, glass reflections and wheels are in `src/vehicles.ts`. Keep the seat height and the gap under the trailer in sync when editing the models.
 
 Run `sh scripts/marks.sh` with librsvg and ImageMagick to render the four PNG icons and transparent WebP logo. Run `npm run startup` with Python and Pillow to refresh the launch images. The launch and loading background is #171925.
 
 For a new sharing card, start the dev server and run `npm run artwork` in a second terminal. Set ARTWORK_URL to change the dev server URL and CHROME_BIN if Chrome is outside the usual Mac or Playwright locations. The script hides the menu, captures the title scene, then composites the logo and tagline over it. To use a separately rendered 1200 × 630 frame, run `node scripts/artwork.mjs path/to/frame.png`.
 
 The output is `public/assets/img/og-image.jpg`. Keep it under 300 KB. The Pages workflow supplies VITE_SITE_URL for absolute sharing links.
+
+## Skater customisation
+
+The editor uses the live skater in `src/studio.ts` with a neutral backdrop and lighting. The outfit options and defaults live in `src/gear.ts`. The deck graphics and helmet designs in `src/prints.ts` use inline SVG for both the selector thumbnails and the model textures.
 
 ## City levels
 

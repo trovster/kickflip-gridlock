@@ -51,7 +51,8 @@ function clearHill(forward) {
   assert.ok(apex > 4.5)
   assert.equal(r.cleared, junctions.length)
   assert.equal(r.tricks, 2)
-  assert.equal(r.score, finish * 5 + 1000 + 1500 + 1000)
+  assert.equal(r.jumpedCars, 1)
+  assert.equal(r.score, finish * 5 + 1000 + 1500 + 1000 + 500)
   assert.equal(r.crashes, 0)
   return r.clock
 }
@@ -170,10 +171,14 @@ test('the semi requires both clearance and the right line', () => {
 test('a checkpoint restores only banked progress after a collision', () => {
   const r = ride(junctions[0] + 8)
   r.cleared = 1
+  r.jumpedCars = 1
+  r.closeCalls = 1
   r.points = 500
   for (let i = 0; i < 60; i++) r.step(dt, 0, false)
   const save = r.save
   assert.equal(save.cleared, 1)
+  r.jumpedCars++
+  r.closeCalls++
   r.points = 1750
   r.s = 132
   r.x = 5
@@ -182,6 +187,8 @@ test('a checkpoint restores only banked progress after a collision', () => {
   r.reset(true)
   assert.equal(r.s, save.s)
   assert.equal(r.points, 500)
+  assert.equal(r.jumpedCars, 1)
+  assert.equal(r.closeCalls, 1)
   assert.equal(r.crashes, 1)
   assert.equal(r.mode, 'ride')
   r.reset()
@@ -198,4 +205,48 @@ test('missing the ramp puts the rider in crossing traffic', () => {
   for (let i = 0; i < 300; i++) r.step(dt, 0, false)
   assert.equal(r.mode, 'crash')
   assert.equal(r.cause, 'crossing')
+})
+
+test('a close door pass pays once after clearing the door, never on contact or from the middle', () => {
+  const door = traffic.find(c => c.door)
+  for (const [lane, expected, mode] of [[4.75, 250, 'ride'], [4, 0, 'ride'], [5.4, 0, 'crash']]) {
+    const r = ride(door.meet - 3, Math.sign(door.lane) * lane)
+    for (let i = 0; i < 55; i++) {
+      r.step(dt, 0, false)
+      if (r.s <= door.meet + 1) assert.equal(r.points, 0)
+    }
+    assert.equal(r.mode, mode)
+    assert.equal(r.points, expected)
+    assert.equal(r.closeCalls, expected ? 1 : 0)
+  }
+})
+
+test('a roof must be cleared and the jump landed before collecting the car bonus', () => {
+  for (const [lane, expected] of [[-5, 500], [-3.7, 0]]) {
+    const r = ride(3.6, lane)
+    r.jump()
+    for (let i = 0; i < 120; i++) {
+      r.step(dt, 0, false)
+      if (r.inAir) assert.equal(r.points, 0)
+    }
+    assert.equal(r.mode, 'ride')
+    assert.equal(r.jumpedCars, expected ? 1 : 0)
+    assert.equal(r.points, expected)
+    r.reset(true)
+    assert.equal(r.jumpedCars + r.points, 0)
+  }
+})
+
+test('a jump that clips the far end of a car earns no bonus on retry', () => {
+  const r = ride(1.5, -5)
+  r.jump()
+  for (let i = 0; i < 120 && r.mode === 'ride'; i++) r.step(dt, 0, false)
+  assert.equal(r.mode, 'crash')
+  assert.equal(r.cause, 'car')
+  assert.ok(r.s > 9, 'passed the centre of the coupe before impact')
+  assert.equal(r.jumpedCars + r.points, 0)
+  r.reset(true)
+  r.x = 0
+  for (let i = 0; i < 120; i++) r.step(dt, 0, false)
+  assert.equal(r.jumpedCars + r.points, 0)
 })

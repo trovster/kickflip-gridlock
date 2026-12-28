@@ -1,11 +1,12 @@
 import * as T from 'three'
-import { Batch, pi, paint, shadow, span, type Point } from './geometry'
+import { Batch, lit, pi, shadow, span, type Point } from './geometry'
 import { scuff, wipeout } from './wipeout'
 import { type Run, clamp, mix, smooth, slope, lift } from './run'
 
-const cotton = 0xfff8e9,
-  denim = 0x404457,
-  rubber = 0x22222a,
+import { defaults, tees, bottoms, type Gear } from './gear'
+import { deckPrint, helmetPrint } from './prints'
+
+const rubber = 0x22222a,
   skin = 0x875039,
   glove = 0x372925
 
@@ -19,7 +20,8 @@ function loft(
   segments: number,
   shape?: (a: number, h: number, point: T.Vector3) => number,
 ) {
-  const dye = new T.Color(color), p = new T.Vector3()
+  const dye = new T.Color(color),
+    p = new T.Vector3()
   for (const [i, [h, w, d, shade = 1]] of profile.entries()) {
     const start = b.p.length / 3
     for (let j = 0; j < segments; ++j) {
@@ -30,7 +32,8 @@ function loft(
       b.n.push(0, 0, 0)
       b.c.push(dye.r * light, dye.g * light, dye.b * light)
       if (i) {
-        const v = start + j, next = start + ((j + 1) % segments)
+        const v = start + j,
+          next = start + ((j + 1) % segments)
         b.i.push(v - segments, next - segments, v, v, next - segments, next)
       }
     }
@@ -43,10 +46,16 @@ function model(b: Batch, material?: T.Material) {
   return mesh
 }
 
-function board() {
+function board(print: T.Material) {
+  const base = new Batch()
+  const uv: number[] = []
   const b = new Batch()
-  const xs = [-0.48, -0.465, -0.43, -0.37, -0.297, 0.297, 0.37, 0.43, 0.465, 0.48]
-  const widths = [0.032, 0.069, 0.1, 0.112, 0.113, 0.113, 0.112, 0.1, 0.069, 0.032]
+  // Sample quarter-ellipses around the kicks so a close-up keeps a round nose and tail.
+  const tip = Array.from({ length: 13 }, (_, j) => (j * pi) / 24)
+  const front = tip.map((a) => -0.36 - 0.12 * Math.cos(a))
+  const halfWidths = tip.map((a) => 0.004 + 0.109 * Math.sin(a))
+  const xs = [...front, -0.3, 0.3, ...front.map((z) => -z).reverse()]
+  const widths = [...halfWidths, 0.113, 0.113, ...halfWidths.slice().reverse()]
   const point = (i: number, sign: number, h: number): Point => [
     widths[i] * sign,
     h + Math.max(0, Math.abs(xs[i]) - 0.3) * 0.34,
@@ -54,13 +63,18 @@ function board() {
   ]
   for (let i = 0; i < xs.length - 1; i++) {
     b.quad(0x2e2f32, point(i, -1, 0), point(i + 1, -1, 0), point(i + 1, 1, 0), point(i, 1, 0))
-    b.quad(0x8a3427, point(i, -1, -0.018), point(i, 1, -0.018), point(i + 1, 1, -0.018), point(i + 1, -1, -0.018))
+    base.quad(0xffffff, point(i, -1, -0.018), point(i, 1, -0.018), point(i + 1, 1, -0.018), point(i + 1, -1, -0.018))
+    for (const j of [i, i + 1]) {
+      const half = ((j === i ? 1 : -1) * widths[j]) / 0.226
+      const v = 0.5 - xs[j] / 0.96
+      uv.push(0.5 + half, v, 0.5 - half, v)
+    }
     for (const s of [-1, 1])
       b.quad(0xc99769, point(i, s, 0), point(i, s, -0.018), point(i + 1, s, -0.018), point(i + 1, s, 0))
   }
   for (const s of [-1, 1]) {
     const z = 0.287 * s
-    b.box(0xc99769, 0, 0.052, s * 0.479, 0.065, 0.018, 0.003)
+    b.box(0xc99769, 0, 0.052, s * 0.479, 0.009, 0.018, 0.003)
     b.box(0x93979c, 0, -0.025, z, 0.07, 0.014, 0.077)
     b.rod(0x838487, [0, -0.029, z + 0.027 * s], [0, -0.084, z], 0.024, 0.019)
     b.rod(0xb9b6b1, [-0.096, -0.082, z], [0.096, -0.082, z], 0.014)
@@ -71,68 +85,89 @@ function board() {
       for (const off of [-0.022, 0.022]) b.box(0xb1b3ae, 0.027 * side, 0.001, z + off, 0.007, 0.002, 0.007)
     }
   }
-  b.box(0xd3b48a, 0, -0.019, 0, 0.156, 0.003, 0.156, 0, pi / 4)
-  b.box(rubber, 0, -0.021, 0, 0.126, 0.003, 0.126, 0, pi / 4)
-  return b.mesh()
+  const deck = b.mesh()
+  const face: T.Mesh = base.mesh()
+  face.geometry.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
+  face.material = print
+  deck.add(face)
+  return deck
 }
 
-function helmet() {
+function helmet(finish: T.Material) {
   const b = new Batch()
   b.ball(skin, 0, -0.025, -0.014, 0.095, 0.118, 0.108)
   b.ball(0x221917, 0, -0.033, 0.021, 0.104, 0.092, 0.099)
   b.ball(skin, 0, -0.057, -0.117, 0.018, 0.025, 0.024)
-  b.box(0x1e1816, 0, -0.029, -0.111, 0.165, 0.032, 0.017)
+  b.ball(skin, 0, -0.093, -0.066, 0.066, 0.049, 0.052)
+  b.ball(0x53291e, 0, -0.091, -0.116, 0.028, 0.003, 0.004)
+  b.box(0x261e1b, 0, -0.029, -0.119, 0.045, 0.009, 0.008)
+  for (const d of [-1, 1]) {
+    b.ball(0x1b1920, d * 0.048, -0.036, -0.115, 0.047, 0.031, 0.012, 0, -d * 0.23)
+    b.ball(0x31405a, d * 0.048, -0.036, -0.118, 0.043, 0.027, 0.012, 0, -d * 0.23)
+    b.rod(0x95c6de, [d * 0.049, -0.022, -0.128], [d * 0.074, -0.026, -0.122], 0.002)
+    b.rod(rubber, [d * 0.089, -0.027, -0.102], [d * 0.103, -0.036, 0.008], 0.006)
+  }
   for (const s of [-1, 1]) {
     b.ball(skin, s * 0.094, -0.071, -0.003, 0.016, 0.029, 0.02)
     b.rod(rubber, [s * 0.113, -0.011, -0.042], [s * 0.065, -0.129, -0.074], 0.009)
     b.rod(rubber, [s * 0.099, -0.052, 0.035], [s * 0.073, -0.111, -0.056], 0.007)
   }
-  const shell = b.p.length / 3
-  const rings: Ring[] = []
-  for (let i = 0; i <= 22; ++i) {
-    const a = mix(-0.72, pi / 2, i / 22)
-    rings.push([0.011 + 0.14 * Math.sin(a), Math.cos(a) * 0.124, Math.cos(a) * 0.141])
+  const head = model(b)
+  const shell = new Batch()
+  const uv: number[] = []
+  // Duplicate the front meridian so the two ends of the print meet without
+  // interpolating across the entire design. The rim rises above the eyes.
+  const steps = 72
+  for (let i = 0; i <= 28; i++) {
+    const t = i / 28,
+      a = mix(-0.72, pi / 2, t)
+    for (let j = 0; j <= steps; j++) {
+      const u = j / steps,
+        angle = (u - 0.5) * pi * 2
+      const h = 0.011 + 0.14 * Math.sin(a)
+      const rise = 0.106 * smooth(-Math.cos(angle) + 0.15) * clamp((0.151 - h) / 0.232) ** 2
+      const v = shell.p.length / 3
+      shell.p.push(Math.sin(angle) * Math.cos(a) * 0.124, h + rise, Math.cos(angle) * Math.cos(a) * 0.141)
+      shell.n.push(0, 0, 0)
+      shell.c.push(1, 1, 1)
+      uv.push(u, t)
+      if (i && j) {
+        const prev = v - steps - 1
+        shell.i.push(prev - 1, prev, v - 1, v - 1, prev, v)
+      }
+    }
   }
-  loft(b, 0xffffff, rings, 40, (a, h, p) => {
-    // Leave the face clear, with a low rim over the nape.
-    p.y += 0.1 * smooth(-Math.cos(a) + 0.15) * clamp((0.151 - h) / 0.232) ** 2
-    return 1 + 0.35 * Math.cos(a + 0.9)
-  })
-  // Planar projection runs the same three narrow stripes all the way over
-  // the crown without pinching them at the pole.
-  const uv = []
-  for (let i = 0; i < b.p.length / 3; i++) uv.push(i < shell ? 0.02 : 0.5 + b.p[i * 3] * 3, 0.5)
-  const map = paint(256, 8, (g) => {
-    g.fillStyle = '#fff'
-    g.fillRect(0, 0, 256, 8)
-    g.fillStyle = '#b12d2a'
-    g.fillRect(16, 0, 224, 8)
-    g.fillStyle = '#161c20'
-    g.fillRect(96, 0, 64, 8)
-    g.fillStyle = '#fcf1d8'
-    for (const i of [-1, 0, 1]) g.fillRect(124 + i * 21, 0, 8, 8)
-  })
-  const finish = new T.MeshPhongMaterial({ vertexColors: true, map, specular: 0x89898a, shininess: 48 })
-  const mesh = model(b, finish)
-  mesh.geometry.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
-  return mesh
+  const lid = model(shell, finish)
+  lid.geometry.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
+  head.add(lid)
+  return head
 }
 
-function torso(pose: 'ride' | 'tuck' | 'trick') {
+function torso(pose: 'ride' | 'tuck' | 'trick' | 'stand', cotton: number, denim: number) {
   const b = new Batch()
   b.ball(denim, 0, -0.035, 0, 0.189, 0.129, 0.136)
   b.rod(0x603726, [0, 0.546, 0], [0, 0.711, -0.042], 0.075, 0.067, 18)
   const rings: Ring[] = [
-    [-0.103, 0.154, 0.117, 0.018], [-0.109, 0.249, 0.18, 0.05], [-0.111, 0.258, 0.188, 0.37],
-    [-0.109, 0.26, 0.189, 0.78], [-0.094, 0.259, 0.188, 0.91],
+    [-0.103, 0.154, 0.117, 0.018],
+    [-0.109, 0.249, 0.18, 0.05],
+    [-0.111, 0.258, 0.188, 0.37],
+    [-0.109, 0.26, 0.189, 0.78],
+    [-0.094, 0.259, 0.188, 0.91],
   ]
   for (let i = 0; i <= 36; i++) {
     const h = -0.09 + i * 0.016
     const waist = Math.sin((h + 0.09) * 5.7)
     rings.push([h, 0.248 - 0.032 * waist + 0.01 * smooth((0.07 - h) * 6), 0.187 - 0.018 * waist - 0.025 * h])
   }
-  rings.push([0.512, 0.253, 0.155], [0.543, 0.238, 0.14], [0.577, 0.161, 0.11],
-    [0.585, 0.106, 0.092, 0.79], [0.589, 0.102, 0.089], [0.598, 0.095, 0.084], [0.592, 0.069, 0.069, 0.44])
+  rings.push(
+    [0.512, 0.253, 0.155],
+    [0.543, 0.238, 0.14],
+    [0.577, 0.161, 0.11],
+    [0.585, 0.106, 0.092, 0.79],
+    [0.589, 0.102, 0.089],
+    [0.598, 0.095, 0.084],
+    [0.592, 0.069, 0.069, 0.44],
+  )
   const crease = (d: number) => Math.exp(-d * d)
   loft(b, cotton, rings, 56, (a, h, p) => {
     const side = Math.sin(a)
@@ -142,14 +177,20 @@ function torso(pose: 'ride' | 'tuck' | 'trick') {
     const waist = crease((h - 0.12 - p.x * 0.82) * 33) * crease((p.x + 0.045) * 7)
     const shoulder = crease((h - 0.355 - p.x * 0.54) * 41) * crease((p.x - 0.127) * 10)
     const fold = drape * 0.012 - 0.015 * waist - 0.009 * shoulder
-    const hip = smooth((0.17 - h) * 3.6) * smooth(side)
+    const hip = pose === 'stand' ? 0 : smooth((0.17 - h) * 3.6) * smooth(side)
     p.x += side * fold + 0.051 * hip
     p.z += Math.cos(a) * fold
     p.y += 0.006 * drape + 0.071 * hip
-    if (pose === 'tuck') {
+    if (pose === 'stand') {
+      const hem = smooth((0.25 - h) * 3.5)
+      p.x *= 1 + 0.036 * hem
+      p.z *= 1 + 0.16 * hem
+      p.z += 0.015 * hem
+      p.y += 0.018 * side * hem
+    } else if (pose === 'tuck') {
       const gather = clamp((0.42 - h) / 0.53)
       p.x = (p.x - 0.051 * hip) * (1 - 0.066 * gather)
-      p.y += (0.30 * smooth(0.32 - Math.cos(a)) + 0.03 * side ** 2) * gather - 0.071 * hip
+      p.y += (0.3 * smooth(0.32 - Math.cos(a)) + 0.03 * side ** 2) * gather - 0.071 * hip
       p.z += Math.sin(43 * h + side * 3) * 0.012 * gather
     } else if (pose === 'trick') {
       const thigh = smooth(side + 0.22) * clamp((0.35 - h) / 0.46)
@@ -165,9 +206,9 @@ function torso(pose: 'ride' | 'tuck' | 'trick') {
 
 // Prepare the gathered hems once. Knees can rise into the shirt during
 // a flip or a tuck, so the fabric must lift with them.
-function shirt() {
-  const mesh = torso('ride')
-  const targets = [torso('tuck'), torso('trick')]
+function shirt(cotton: number, denim: number) {
+  const mesh = torso('ride', cotton, denim)
+  const targets = [torso('tuck', cotton, denim), torso('trick', cotton, denim), torso('stand', cotton, denim)]
   for (const attr of ['position', 'normal'] as const) {
     mesh.geometry.morphAttributes[attr] = targets.map((m) => m.geometry.attributes[attr])
   }
@@ -175,44 +216,119 @@ function shirt() {
   return mesh
 }
 
-function jeans(upper: boolean) {
+function leg(upper: boolean, denim: number, shorts: boolean) {
   const b = new Batch()
   const thigh: Ring[] = [
-    [-0.17, 0.05, 0.059, 0.32], [-0.094, 0.113, 0.111, 0.5], [0.18, 0.118, 0.117, 0.7],
-    [0.44, 0.114, 0.112], [0.66, 0.104, 0.103], [0.715, 0.11, 0.109],
-    [0.776, 0.104, 0.103], [0.85, 0.113, 0.11], [0.97, 0.103, 0.1],
-    [1.08, 0.09, 0.087], [1.18, 0.062, 0.063], [1.225, 0, 0],
+    [-0.17, 0.05, 0.059, 0.32],
+    [-0.094, 0.113, 0.111, 0.5],
+    [0.18, 0.118, 0.117, 0.7],
+    [0.44, 0.114, 0.112],
+    [0.66, 0.104, 0.103],
+    [0.715, 0.11, 0.109],
+    [0.776, 0.104, 0.103],
+    [0.85, 0.113, 0.11],
+    [0.97, 0.103, 0.1],
+    [1.08, 0.09, 0.087],
+    [1.18, 0.062, 0.063],
+    [1.225, 0, 0],
   ]
   const calf: Ring[] = [
-    [-0.18, 0.062, 0.063], [-0.09, 0.095, 0.09], [0.04, 0.102, 0.099], [0.21, 0.098, 0.095],
-    [0.35, 0.093, 0.09], [0.57, 0.087, 0.085], [0.67, 0.096, 0.091], [0.7, 0.088, 0.085, 0.62],
-    [0.77, 0.098, 0.097], [0.81, 0.092, 0.087, 0.72], [0.89, 0.098, 0.092],
-    [0.98, 0.094, 0.085, 0.83], [1, 0.082, 0.074, 0.4], [1, 0.03, 0.03, 0.28],
+    [-0.18, 0.062, 0.063],
+    [-0.09, 0.095, 0.09],
+    [0.04, 0.102, 0.099],
+    [0.21, 0.098, 0.095],
+    [0.35, 0.093, 0.09],
+    [0.57, 0.087, 0.085],
+    [0.67, 0.096, 0.091],
+    [0.7, 0.088, 0.085, 0.62],
+    [0.77, 0.098, 0.097],
+    [0.81, 0.092, 0.087, 0.72],
+    [0.89, 0.098, 0.092],
+    [0.98, 0.094, 0.085, 0.83],
+    [1, 0.082, 0.074, 0.4],
+    [1, 0.03, 0.03, 0.28],
   ]
+  if (shorts && !upper) {
+    loft(
+      b,
+      skin,
+      [
+        [-0.17, 0, 0],
+        [-0.1, 0.063, 0.067],
+        [0, 0.083, 0.08],
+        [0.27, 0.076, 0.081],
+        [0.62, 0.05, 0.053],
+        [1, 0.04, 0.041],
+      ],
+      24,
+    )
+    loft(
+      b,
+      0xebe5d9,
+      [
+        [0.56, 0.054, 0.056],
+        [0.59, 0.059, 0.059],
+        [0.72, 0.052, 0.054],
+        [1.05, 0.046, 0.05],
+      ],
+      24,
+    )
+    for (const h of [0.61, 0.67]) b.rod(0x25426b, [0, h, 0], [0, h + 0.031, 0], 0.059)
+    return model(b)
+  }
+  if (shorts) {
+    thigh.splice(
+      5,
+      thigh.length,
+      [0.76, 0.12, 0.114],
+      [0.78, 0.122, 0.12, 0.6],
+      [0.83, 0.124, 0.12],
+      [0.84, 0.06, 0.058, 0.3],
+    )
+    b.rod(skin, [0, 0.69, 0], [0, 1, 0], 0.085, 0.079, 20)
+    b.ball(skin, 0, 1, 0, 0.083, 0.183, 0.084)
+  }
   loft(b, denim, upper ? thigh : calf, 24, (a, h, p) => {
     const fold = 0.05 * Math.cos(6 * a - h * 5) + 0.036 * Math.sin(4 * a + h * 6)
     p.x *= 1 + fold
     p.z *= 1 + fold
     p.y += 0.045 * Math.sin(2 * a + h * 9) + 0.031 * Math.cos(a - h * 5)
-    return 1.42 + 4 * fold
+    const stitch = Math.abs(Math.cos(a)) < 0.05 ? 0.76 : 1
+    const fade = Math.exp(-((h - 0.63) ** 2) / 0.088) * 0.19
+    return stitch * (1.27 + 4 * fold + fade)
   })
   return model(b)
 }
 
-function sleeve() {
+function sleeve(cotton: number) {
   const b = new Batch()
-  loft(b, cotton, [
-    [-0.3, 0, 0], [-0.26, 0.067, 0.062], [-0.16, 0.093, 0.089], [-0.03, 0.107, 0.104],
-    [0.13, 0.109, 0.106], [0.31, 0.104, 0.103], [0.465, 0.111, 0.105],
-    [0.56, 0.104, 0.1], [0.633, 0.11, 0.105], [0.643, 0.112, 0.107, 0.84],
-    [0.692, 0.113, 0.104, 0.94], [0.697, 0.107, 0.098, 0.5], [0.603, 0.051, 0.051, 0.11],
-  ], 28, (a, h, p) => {
-    const gather = 0.048 * Math.cos(5 * a + h * 3) * smooth(h + 0.22)
-    p.x *= 1 + gather
-    p.z *= 1 + gather
-    p.y += 0.044 * Math.sin(a * 2 + h * 5)
-    return 1.55 + 4.6 * gather
-  })
+  loft(
+    b,
+    cotton,
+    [
+      [-0.3, 0, 0],
+      [-0.26, 0.067, 0.062],
+      [-0.16, 0.093, 0.089],
+      [-0.03, 0.107, 0.104],
+      [0.13, 0.109, 0.106],
+      [0.31, 0.104, 0.103],
+      [0.465, 0.111, 0.105],
+      [0.56, 0.104, 0.1],
+      [0.633, 0.11, 0.105],
+      [0.643, 0.112, 0.107, 0.84],
+      [0.692, 0.113, 0.104, 0.94],
+      [0.697, 0.107, 0.098, 0.5],
+      [0.603, 0.051, 0.051, 0.11],
+    ],
+    28,
+    (a, h, p) => {
+      const gather = 0.048 * Math.cos(5 * a + h * 3) * smooth(h + 0.22)
+      p.x *= 1 + gather
+      p.z *= 1 + gather
+      p.y += 0.044 * Math.sin(a * 2 + h * 5)
+      return 1.55 + 4.6 * gather
+    },
+  )
   b.rod(skin, [0, 0.54, 0], [0, 1, 0], 0.052, 0.046, 14)
   b.ball(skin, 0, 1, 0, 0.047, 0.15, 0.046)
   return model(b)
@@ -220,10 +336,19 @@ function sleeve() {
 
 function forearm(side: number) {
   const b = new Batch()
-  loft(b, skin, [
-    [-0.03, 0.041, 0.041], [0.12, 0.053, 0.048], [0.3, 0.051, 0.047],
-    [0.64, 0.038, 0.036], [0.88, 0.032, 0.031], [1, 0.031, 0.029],
-  ], 16)
+  loft(
+    b,
+    skin,
+    [
+      [-0.03, 0.041, 0.041],
+      [0.12, 0.053, 0.048],
+      [0.3, 0.051, 0.047],
+      [0.64, 0.038, 0.036],
+      [0.88, 0.032, 0.031],
+      [1, 0.031, 0.029],
+    ],
+    16,
+  )
   b.rod(glove, [0, 0.876, 0], [0, 1, 0], 0.041, 0.04, 14)
   b.ball(glove, 0, 1.08, 0, 0.048, 0.161, 0.028)
   b.rod(glove, [-0.031 * side, 1.035, 0], [-0.064 * side, 1.22, 0.014], 0.018, 0.012)
@@ -245,16 +370,61 @@ function shoe() {
     p.y += 0.02 * Math.max(0, toe) ** 5
     return 1
   }
-  loft(b, 0xb8b6aa, [
-    [0.002, 0, 0, 0.31], [0.002, 0.134, 0.05, 0.4], [0.008, 0.145, 0.056, 0.87],
-    [0.024, 0.146, 0.057], [0.03, 0.145, 0.056, 0.48], [0.033, 0.138, 0.053, 0.67],
-  ], 28, form)
-  loft(b, rubber, [
-    [0.029, 0.142, 0.055], [0.054, 0.141, 0.053], [0.069, 0.128, 0.051],
-    [0.091, 0.108, 0.051], [0.119, 0.085, 0.049], [0.132, 0.077, 0.048], [0.136, 0.04, 0.038],
-  ], 28, form)
+  loft(
+    b,
+    0xb8b6aa,
+    [
+      [0.002, 0, 0, 0.31],
+      [0.002, 0.134, 0.05, 0.4],
+      [0.008, 0.145, 0.056, 0.87],
+      [0.024, 0.146, 0.057],
+      [0.03, 0.145, 0.056, 0.48],
+      [0.033, 0.138, 0.053, 0.67],
+    ],
+    28,
+    form,
+  )
+  loft(
+    b,
+    rubber,
+    [
+      [0.029, 0.142, 0.055],
+      [0.054, 0.141, 0.053],
+      [0.069, 0.128, 0.051],
+      [0.091, 0.108, 0.051],
+      [0.119, 0.085, 0.049],
+      [0.132, 0.077, 0.048],
+      [0.136, 0.04, 0.038],
+    ],
+    28,
+    form,
+  )
   for (let i = 0; i < 4; i++) b.box(0x736f68, 0.035 + i * 0.021, 0.121 - i * 0.013, 0, 0.008, 0.005, 0.063)
   return model(b)
+}
+
+const dye = (color: string) => new T.Color(color).getHex()
+const cotton = dye(tees[defaults.tee][1])
+const denim = dye(bottoms[defaults.legs][1])
+
+// Only swap the affected geometry. The pose rig and all its joints survive
+// changes, including the shirt's two morph targets.
+function replace(mesh: T.Mesh, next: T.Mesh) {
+  mesh.geometry.dispose()
+  const weights = mesh.morphTargetInfluences
+  mesh.geometry = next.geometry
+  mesh.updateMorphTargets()
+  if (weights) mesh.morphTargetInfluences = weights
+}
+
+function print(material: T.MeshPhongMaterial, url: string) {
+  const map = new T.TextureLoader().load(url)
+  map.colorSpace = T.SRGBColorSpace
+  map.anisotropy = 4
+  material.map?.dispose()
+  material.map = map
+  material.color.set(0xffffff)
+  material.needsUpdate = true
 }
 
 export class Skater {
@@ -263,21 +433,81 @@ export class Skater {
   contact = shadow(0.98, 1.83)
   skid = shadow(1.2, 1.91)
   dust = scuff()
-  deck = board()
-  shirt = shirt()
-  head = helmet()
+  private studioCotton = new T.MeshLambertMaterial({ color: 0xcdcdd1, vertexColors: true, side: T.DoubleSide })
+  private shell = new T.MeshPhongMaterial({ color: 0x0c65ce, specular: 0x646469, shininess: 48, side: T.DoubleSide })
+  private graphic = new T.MeshPhongMaterial({ color: 0x552883, shininess: 24, side: T.DoubleSide })
+  private gear?: Gear
+  deck = board(this.graphic)
+  shirt = shirt(cotton, denim)
+  head = helmet(this.shell)
   limbs = [-1, 1].map((sign) => ({
     sign,
-    thigh: jeans(true),
-    shin: jeans(false),
+    thigh: leg(true, denim, false),
+    shin: leg(false, denim, false),
     foot: shoe(),
-    arm: sleeve(),
+    arm: sleeve(cotton),
     fore: forearm(sign),
   }))
   constructor() {
     this.root.add(this.body, this.contact, this.skid, this.dust.group)
     this.body.add(this.deck, this.shirt, this.head)
     for (const l of this.limbs) this.body.add(l.thigh, l.shin, l.foot, l.arm, l.fore)
+  }
+
+  dress(gear: Gear) {
+    const current = this.gear ?? defaults
+    const cloth = dye(tees[gear.tee][1]),
+      fabric = dye(bottoms[gear.legs][1])
+    if (gear.tee !== current.tee || gear.legs !== current.legs) replace(this.shirt, shirt(cloth, fabric))
+    for (const limb of this.limbs) {
+      if (gear.tee !== current.tee) replace(limb.arm, sleeve(cloth))
+      if (gear.legs !== current.legs) {
+        const shorts = gear.legs === 'denim' || gear.legs === 'shorts'
+        replace(limb.thigh, leg(true, fabric, shorts))
+        replace(limb.shin, leg(false, fabric, shorts))
+      }
+    }
+    if (this.gear?.helmet !== gear.helmet) print(this.shell, helmetPrint(gear.helmet))
+    if (this.gear?.deck !== gear.deck) print(this.graphic, deckPrint(gear.deck))
+    this.gear = { ...gear }
+  }
+
+  // Tone down the cotton under the studio lights.
+  studioClothes(enabled: boolean) {
+    const material = enabled ? this.studioCotton : lit
+    this.shirt.material = material
+    for (const { arm } of this.limbs) arm.material = material
+  }
+
+  // The nose of the board rests beneath the skater’s hand.
+  stand() {
+    this.root.position.set(0, 0, 0)
+    this.root.rotation.set(0, 0, 0)
+    this.body.position.set(0, 0, 0)
+    this.body.rotation.set(0, 0, 0)
+    this.contact.visible = this.skid.visible = this.dust.group.visible = false
+    this.shirt.position.set(0, 0.879, -0.016)
+    this.shirt.rotation.set(-0.05, 0.05, -0.033)
+    this.shirt.morphTargetInfluences!.fill(0)
+    this.shirt.morphTargetInfluences![2] = 1
+    this.head.position.set(0.021, 1.623, -0.08)
+    this.head.rotation.set(-0.04, -0.1, 0.022)
+    this.deck.position.set(-0.45, 0.485, -0.17)
+    this.deck.rotation.set(pi / 2, 0, 0, 'YXZ')
+    for (const { sign: s, thigh, shin, foot, arm, fore } of this.limbs) {
+      const hip = new T.Vector3(0.099 * s, 0.89, 0.013 * s)
+      const knee = new T.Vector3(0.14 * s, 0.497, -0.052 + 0.042 * s)
+      const ankle = new T.Vector3(0.193 * s, 0.092, 0.045 * s)
+      span(thigh, hip, knee)
+      span(shin, knee, ankle)
+      foot.rotation.set(0, pi / 2 - s * 0.22, 0)
+      foot.position.copy(ankle).add(new T.Vector3(0.021, -0.092, 0).applyQuaternion(foot.quaternion))
+      const shoulder = new T.Vector3(s * 0.2 + 0.016, 1.35, -0.015)
+      const elbow = new T.Vector3(s * 0.337, 1.059, 0.036)
+      const wrist = s < 0 ? new T.Vector3(-0.44, 0.967, -0.145) : new T.Vector3(0.32, 0.78, -0.047)
+      span(arm, shoulder, elbow)
+      span(fore, elbow, wrist)
+    }
   }
 
   pose(r: Run, time: number) {
@@ -318,6 +548,7 @@ export class Skater {
       0.033 + duck * 0.174,
     )
     this.shirt.position.copy(hips)
+    this.shirt.morphTargetInfluences![2] = 0
     this.shirt.morphTargetInfluences![0] = duck
     this.shirt.morphTargetInfluences![1] = Math.max(air * 0.23, action) * (1 - duck)
     const yaw = (-0.59 + 0.12 * turn - 0.12 * air + 0.11 * Math.sin(t * 2.9) * Math.abs(turn)) * (1 - duck)
@@ -357,7 +588,9 @@ export class Skater {
       span(shin, knee, ankle)
 
       const shoulder = onShirt(s * 0.197, 0.471, 0)
-      const spread = clamp((title ? 0.25 : 0.055) + Math.abs(turn) * 0.84 + action * 0.66 + 0.05 * Math.sin(4 * t + s) + 0.54 * Math.abs(twist))
+      const spread = clamp(
+        (title ? 0.25 : 0.055) + Math.abs(turn) * 0.84 + action * 0.66 + 0.05 * Math.sin(4 * t + s) + 0.54 * Math.abs(twist),
+      )
       const upper = new T.Vector3(s * 0.53, -0.72, s * 0.53)
       const lower = new T.Vector3(-0.56 * s, -0.67, -0.44)
       upper.lerp(new T.Vector3(0.46 * s, -0.46 - 0.54 * s, -0.56 + 0.43 * s), air)

@@ -1,0 +1,198 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {
+  Run, collision, traffic, position, doorAngle, escapeLines, lineRadius, junctions, truck, ramp, finish, road,
+  extraSpeed, fallDuration,
+} from '../src/run.ts'
+
+const dt = 1 / 120
+function ride(s = 0, x = 1.8) {
+  const r = new Run()
+  r.reset()
+  r.s = s
+  r.x = x
+  return r
+}
+
+function clearHill(forward) {
+  const r = ride()
+  let apex = 0
+  for (let i = 0; i < 12000 && r.mode === 'ride'; i++) {
+    const s = r.s
+    const aim =
+      s < 35
+        ? 1.8
+        : s < 100
+          ? -1.28
+          : s < 220
+            ? 1.6
+            : s < 280
+              ? 0
+              : s < 325
+                ? 1.65
+                : s < 515
+                  ? 0
+                  : s < 551
+                    ? 4.84
+                    : s < 619
+                      ? 0
+                      : s < 665
+                        ? -4.99
+                        : 0
+    const error = aim - r.x - r.vx * 0.093
+    if (r.big && r.progress > 0.09 && r.combo < 2) r.trick(0)
+    r.step(dt, Math.abs(error) < 0.032 ? 0 : Math.sign(error), s > 396 && s < 429, forward)
+    apex = Math.max(apex, r.y)
+  }
+  assert.equal(r.mode, 'finish', `${r.cause} at ${r.s}, x = ${r.x}`)
+  assert.ok(apex > 4.5)
+  assert.equal(r.cleared, junctions.length)
+  assert.equal(r.tricks, 2)
+  assert.equal(r.score, finish * 5 + 1000 + 1500 + 1000)
+  assert.equal(r.crashes, 0)
+  return r.clock
+}
+test('a clean run using only digital steering, two ramp tricks and a duck, at both speeds', () => {
+  assert.ok(clearHill(true) < clearHill(false) - 6)
+})
+test('holding forward builds speed smoothly, releasing returns to coasting', () => {
+  const r = ride()
+  const start = r.speed
+  r.step(dt, 0, false, true)
+  assert.ok(r.speed > start && r.speed < start + 0.3)
+  for (let i = 0; i < 120; i++) r.step(dt, 0, false, true)
+  assert.ok(r.speed - ride(r.s).speed > extraSpeed * 0.95)
+  assert.equal(r.inAir, false)
+  for (let i = 0; i < 150; i++) r.step(dt, 0, false)
+  assert.ok(r.speed - ride(r.s).speed < 0.25)
+})
+test('aerial turns follow steering, finish after release and work alongside a flip', () => {
+  for (const sign of [-1, 1]) {
+    const r = ride()
+    r.jump()
+    r.trick(sign)
+    r.step(dt, sign, false)
+    while (r.air < 0.41) r.step(dt, 0, false)
+    assert.ok(r.slow && Math.abs(r.spinYaw + sign * Math.PI) < 0.08)
+    while (r.air < 0.86) r.step(dt, 0, false)
+    assert.equal(r.spinYaw, -sign * 2 * Math.PI)
+    while (r.inAir) r.step(dt, 0, false)
+    assert.equal(r.spinYaw, 0)
+    assert.equal(r.tricks, 1)
+  }
+})
+test('a collision plays out once with distance and points frozen until retry', () => {
+  const r = ride(51)
+  let bails = 0
+  r.sound = cue => { if (cue === 'bail') bails++ }
+  for (let i = 0; i < 30; i++) r.step(dt, 0, false, true)
+  assert.ok(r.falling)
+  const { s, x, score, clock } = r
+  for (let i = 0; i < 300; i++) r.step(dt, 1, true, true)
+  assert.deepEqual([r.s, r.x, r.score, r.clock], [s, x, score, clock])
+  assert.equal(r.fallTime, fallDuration)
+  assert.equal(r.falling, false)
+  assert.equal(bails, 1)
+  r.reset(true)
+  assert.equal(r.fallTime + r.push + r.spinYaw, 0)
+  assert.equal(r.crashes, 1)
+})
+test('tricks use air time, slow traffic too and award points only on landing', () => {
+  const r = ride()
+  r.trick(0)
+  assert.equal(r.slow, false)
+  r.jump()
+  for (let i = 0; i < 14; i++) r.step(dt, 0, false)
+  const before = r.s,
+    car = traffic[0],
+    prev = position(car, r.s)
+  r.trick(1)
+  r.trick(-1)
+  assert.equal(r.move, 2)
+  assert.equal(r.combo, 1)
+  assert.equal(r.points, 0)
+  r.step(dt, 0, false)
+  assert.ok(r.s - before < 0.5 * dt * r.speed)
+  assert.ok(Math.abs(position(car, r.s).at - prev.at - (r.s - before) * car.rate) < 1e-6)
+  for (let i = 0; i < 180; i++) r.step(dt, 0, false)
+  assert.equal(r.y, 0)
+  assert.equal(r.tricks, 1)
+  assert.equal(r.points, 500)
+})
+test('the full width of each yellow line is safe to hold through the crossing', () => {
+  for (const { start, at, x } of escapeLines) {
+    for (const offset of [-1, -0.5, 0, 0.5, 1]) {
+      const r = ride(start, x + offset * lineRadius)
+      while (r.mode === 'ride' && r.s < at + 7) r.step(dt, 0, false)
+      assert.equal(r.mode, 'ride', `${r.cause} at ${r.s} on the line for ${at} m, x = ${r.x}`)
+    }
+  }
+})
+test('following the prompts leaves room for a quarter-second reaction time', () => {
+  for (const { start, at } of escapeLines) {
+    for (const delay of [0, 0.125, 0.25]) {
+      const r = ride(start - 1, at === junctions[0] ? 1.8 : 0)
+      const inputs = Array(Math.round(delay / dt)).fill(0)
+      assert.equal(r.crossingSteer, undefined)
+      while (r.mode === 'ride' && r.s < at + 7) {
+        inputs.push(r.crossingSteer ?? 0)
+        r.step(dt, inputs.shift(), false)
+      }
+      assert.equal(r.mode, 'ride', `${r.cause} at ${r.s} approaching ${at} m with ${delay}s delay`)
+      assert.equal(r.crossingSteer, undefined)
+    }
+  }
+})
+test('the open door catches the kerb lane and can be jumped', () => {
+  for (const car of traffic.filter((c) => c.door)) {
+    assert.equal(doorAngle(car, car.meet - 19), 0)
+    assert.ok(doorAngle(car, car.meet) > 1.3)
+    const x = Math.sign(car.lane) * 5.6
+    assert.equal(collision(car, car.meet, x, 0, 0), 'door')
+    assert.equal(collision(car, car.meet, x, 1.7, 0), undefined)
+    assert.equal(collision(car, car.meet, x * 0.6, 0, 0), undefined)
+  }
+})
+test('the semi requires both clearance and the right line', () => {
+  for (const [x, duck, expected] of [
+    [1, false, 'truck'],
+    [-6, true, 'wheels'],
+    [1, true, 'ride'],
+  ]) {
+    const r = ride(truck - 7, x)
+    for (let i = 0; i < 90; i++) r.step(dt, 0, duck)
+    assert.equal(r.mode === 'crash' ? r.cause : r.mode, expected)
+  }
+})
+test('a checkpoint restores only banked progress after a collision', () => {
+  const r = ride(junctions[0] + 8)
+  r.cleared = 1
+  r.points = 500
+  for (let i = 0; i < 60; i++) r.step(dt, 0, false)
+  const save = r.save
+  assert.equal(save.cleared, 1)
+  r.points = 1750
+  r.s = 132
+  r.x = 5
+  for (let i = 0; i < 30; i++) r.step(dt, 0, false)
+  assert.equal(r.mode, 'crash')
+  r.reset(true)
+  assert.equal(r.s, save.s)
+  assert.equal(r.points, 500)
+  assert.equal(r.crashes, 1)
+  assert.equal(r.mode, 'ride')
+  r.reset()
+  assert.equal(r.points + r.s + r.crashes, 0)
+})
+test('all junctions are level and the street drops between them', () => {
+  for (const j of junctions) {
+    assert.ok(Math.abs(road(j - 6) - road(j + 6)) < 1e-6)
+    assert.ok(road(j - 35) - road(j) > 3)
+  }
+})
+test('missing the ramp puts the rider in crossing traffic', () => {
+  const r = ride(ramp.start - 5, -4.8)
+  for (let i = 0; i < 300; i++) r.step(dt, 0, false)
+  assert.equal(r.mode, 'crash')
+  assert.equal(r.cause, 'crossing')
+})

@@ -1,0 +1,58 @@
+import * as T from 'three'
+import { pi, shadow } from './geometry'
+import { position, road, slope, traffic, doorAngle, type Vehicle } from './run'
+import { vehicle, door } from './vehicles'
+
+const blink = new T.MeshBasicMaterial({ color: 0xffbb29 })
+const bulb = new T.BoxGeometry(0.236, 0.167, 0.108)
+export class StreetTraffic {
+  models = new Map<string, T.Mesh>()
+  private model(car: Vehicle, detail: boolean) {
+    const key = car.kind + car.paint + detail
+    if (!this.models.has(key)) this.models.set(key, vehicle(car.kind, car.paint, detail))
+    return this.models.get(key)!
+  }
+  entries = traffic.map((car) => {
+    const g = new T.Group()
+    const model = this.model(car, car.kind === 'semi').clone()
+    g.add(model, car.kind === 'semi' ? shadow(4.1, 24) : car.kind === 'van' ? shadow(3.8, 7.6) : shadow(3.46, 6.92))
+    const panel = car.door ? door(car.kind, car.paint) : null
+    const lights = new T.Group()
+    if (panel) {
+      panel.position.set(-0.915, 0, -1.021)
+      for (const s of [-1, 1]) {
+        const lamp = new T.Mesh(bulb, blink)
+        lamp.position.set(-0.73, car.kind === 'coupe' ? 0.611 : 0.709, s * 2.209)
+        lights.add(lamp)
+      }
+      g.add(panel, lights)
+    }
+    return { g, car, panel, lights, model }
+  })
+  constructor(scene: T.Scene) {
+    for (const e of this.entries) scene.add(e.g)
+  }
+  update(s: number, time: number, riderX: number, coast = 0) {
+    for (const { g, car, panel, lights, model } of this.entries) {
+      // Cross traffic and vehicles driving away coast on while the rider falls.
+      const p = position(car, car.cross || (car.rate > 0 && car.meet > s) ? s + coast : s)
+      const semi = car.kind === 'semi'
+      g.visible = p.at - s > (semi ? -6.5 : -9) && p.at - s < 190 && Math.abs(p.x) < (semi ? 41 : 35)
+      // Between the camera and the rider a passed roof can obscure the entire board.
+      if (!semi && p.at < s - (car.cross ? 1.16 : 2.38) && Math.abs(p.x - riderX) < (car.cross ? 2.86 : 1.45))
+        g.visible = false
+      if (!g.visible) continue
+      // Swap geometry on the shared material as trim and wheel detail become visible.
+      if (!semi) model.geometry = this.model(car, p.at - s < 34).geometry
+      g.position.set(p.x, road(p.at), -p.at)
+      g.rotation.set(car.cross ? 0 : slope(p.at, 2), heading(car), 0)
+      if (panel) {
+        panel.rotation.y = -doorAngle(car, s)
+        lights.visible = p.at - s < 37 && Math.sin(time * 22) > 0
+      }
+    }
+  }
+}
+function heading(car: Vehicle) {
+  return car.cross ? (-Math.sign(car.rate) * pi) / 2 : car.lane < 0 ? pi : 0
+}

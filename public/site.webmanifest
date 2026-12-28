@@ -1,0 +1,14 @@
+{
+  "name": "Kickflip Gridlock",
+  "short_name": "Kickflip",
+  "description": "Bomb the hill. Beat the traffic.",
+  "display": "standalone",
+  "start_url": "./",
+  "scope": "./",
+  "background_color": "#171925",
+  "theme_color": "#171925",
+  "icons": [
+    { "src": "assets/ui/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "assets/ui/icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

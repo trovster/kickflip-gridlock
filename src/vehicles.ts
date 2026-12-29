@@ -3,6 +3,7 @@ import { Batch, pi, type Point } from './geometry'
 import { course, mix, random, type Kind } from './run'
 
 const enamels = [0xddd9d1, 0x813d38, 0x4d6277, 0x302e33, 0xbda574, 0xc8b79e, 0x435d56, 0x916149, 0x5f3840, 0x9c9c99]
+const comicPaint = [0xfff4cf, 0xf54136, 0x308bd2, 0x344375, 0xffb213, 0xff7828, 0x24b59f, 0xffb816, 0xbc3157, 0x59bace]
 const rubber = 0x1b1a1c,
   seal = 0x282527,
   glass = 0x15171c,
@@ -107,9 +108,11 @@ class Body extends Batch {
       }
     }
   }
-  model() {
-    const { geometry } = this.mesh()
+  model(comic: boolean) {
+    const shell = this.mesh()
+    const { geometry } = shell
     geometry.computeVertexNormals()
+    if (comic) return shell
     const gloss = Array.from({ length: this.p.length / 3 }, (_, i) => this.coating[i] ?? 0.12)
     geometry.setAttribute('gloss', new T.Float32BufferAttribute(gloss, 1))
     const axle = new T.BufferAttribute(new Float32Array(gloss.length * 2), 2)
@@ -188,7 +191,7 @@ function wheel(b: Body, x: number, z: number, r: number, sport = false) {
   b.spokes.push({ first, end: b.p.length / 3, radius: r, z })
 }
 
-function shape(kind: Kind, paint: number) {
+function shape(kind: Kind, paint: number, comic: boolean) {
   const van = kind === 'van',
     coupe = kind === 'coupe',
     cab = kind === 'taxi'
@@ -201,7 +204,7 @@ function shape(kind: Kind, paint: number) {
   const delivery = van && !pickup && id !== 'cape' && id !== 'rio' && (paint === 0 || paint === 4)
   const panel = van && !pickup && !delivery
   const taxi = {
-    sf: 0xc59949,
+    sf: comic ? 0xffb700 : 0xc59949,
     london: 0x15151b,
     tokyo: 0x117957,
     paris: 0x27262a,
@@ -216,7 +219,7 @@ function shape(kind: Kind, paint: number) {
       : id === 'tokyo' || id === 'london' || id === 'paris'
         ? [0xebece8, 0x852831, 0x254265, 0x1d2023, 0xd0c9ba, 0x233531, 0x364857, 0x8a867e, 0x262631, 0xc9cdcf]
         : enamels
-  const c = cab ? taxi[id] : delivery || (van && (id === 'cape' || id === 'rio')) ? 0xe1ded4 : color[paint]
+  const c = cab ? taxi[id] : comic ? comicPaint[paint] : delivery || (van && (id === 'cape' || id === 'rio')) ? 0xe1ded4 : color[paint]
   const a = van ? 0.987 : compact && id === 'tokyo' ? 0.841 : coupe ? 0.918 : 0.895
   const l = van ? 2.39 : compact ? 1.96 : 2.11
   const r = van ? 0.366 : 0.327
@@ -607,22 +610,22 @@ function bus(b: Body) {
   }
 }
 
-export function vehicle(kind: Kind, paint: number, detail: boolean) {
-  const b = new Body(detail)
+export function vehicle(kind: Kind, paint: number, detail: boolean, comic = false) {
+  const b = new Body(detail && !comic)
   if (kind === 'bus') bus(b)
   else if (kind === 'semi') trailer(b)
   else {
-    const car = shape(kind, paint)
+    const car = shape(kind, paint, comic)
     fenders(b, car)
     cabin(b, car)
     trim(b, car)
   }
-  return b.model()
+  return b.model(comic)
 }
 
-export function door(kind: Kind, paint: number) {
-  const { c, h, belt } = shape(kind, paint)
-  const b = new Body(true)
+export function door(kind: Kind, paint: number, comic = false) {
+  const { c, h, belt } = shape(kind, paint, comic)
+  const b = new Body(!comic)
   const upper = h - 0.075
   b.box(c, 0, (belt + 0.285) / 2, 0.725, 0.099, belt - 0.285, 1.45)
   b.box(seal, 0.064, (belt + 0.33) / 2, 0.727, 0.051, belt - 0.366, 1.365)
@@ -644,7 +647,7 @@ export function door(kind: Kind, paint: number) {
   b.rod(c, [0.111, upper, 1.42], [0, belt, 1.42], 0.038)
   b.box(amber, 0, 0.599, 1.451, 0.094, 0.206, 0.026)
   b.box(alloy, -0.06, belt - 0.09, 1.221, 0.028, 0.031, 0.189)
-  return b.model()
+  return b.model(comic)
 }
 
 // Keep the centre 10.5 metres free below the box for the duck-under line.

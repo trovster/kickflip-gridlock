@@ -9,6 +9,7 @@ import {
   Run,
   extraSpeed,
   fallDuration,
+  rewindDuration,
   finish,
   junctions,
   moves,
@@ -77,6 +78,8 @@ let help = false,
   editing = false,
   choosing = false,
   best = 0,
+  countdown = 0,
+  goTime = 0,
   panelTime = 0
 try {
   sound.enabled = localStorage.getItem('kickflip-gridlock-audio') !== 'off'
@@ -96,6 +99,8 @@ function release() {
   for (const button of thumbs) button.classList.remove('held')
 }
 function press(input: string) {
+  if (countdown) return
+  if (input === 'trick') r.trick(steer())
   if (input === 'forward' || input === 'duck') r.vertical(input === 'duck')
   if (input === 'jump') {
     if (r.inAir) r.trick(steer())
@@ -106,7 +111,7 @@ function press(input: string) {
 function show() {
   release()
   const { mode } = r
-  const overlay = help || (mode !== 'ride' && mode !== 'title' && !r.falling)
+  const overlay = help || mode === 'paused' || mode === 'finish' || (mode === 'crash' && !r.falling)
   app.dataset.mode = editing ? 'edit' : choosing ? 'levels' : help ? 'help' : r.falling ? 'fall' : mode
   el('hud').hidden = mode !== 'ride'
   el('courses').inert = !choosing
@@ -114,6 +119,7 @@ function show() {
   el('edit-skater').setAttribute('aria-expanded', String(editing))
   el('home').hidden = editing || choosing || help || mode !== 'title'
   el('panel').hidden = !overlay
+  el('rewind').hidden = !r.canRewind
   el('pause').hidden = mode !== 'ride'
   el('expand').hidden = !document.fullscreenEnabled
   if (overlay) {
@@ -173,11 +179,14 @@ function show() {
 }
 function start(retry = false) {
   sound.unlock()
+  countdown = goTime = 0
   r.reset(retry, !world.reduce.matches)
   show()
   updateHUD()
 }
 function pause() {
+  // Losing focus mid-rewind should never leave the skater riding unattended.
+  if (r.mode === 'rewind') r.step(rewindDuration, 0, false)
   if (r.mode !== 'ride') return
   r.mode = 'paused'
   show()
@@ -187,6 +196,7 @@ function primary() {
   else if (r.mode === 'paused') {
     sound.unlock()
     r.mode = 'ride'
+    updateHUD()
   } else {
     start(r.mode === 'crash')
     return
@@ -221,6 +231,16 @@ control('help', () => {
 })
 control('pause', pause)
 control('primary', primary)
+control('rewind', () => {
+  if (!r.canRewind) return
+  sound.unlock()
+  r.rewind()
+  // The timer starts ticking only when the rewind has finished and the HUD is visible.
+  countdown = 3
+  goTime = 0
+  el('rewinding').style.setProperty('--remaining', '1')
+  show()
+})
 control('again', () => start())
 control('back', home)
 control('sound', () => {
@@ -299,13 +319,17 @@ addEventListener('keydown', (e) => {
   if (!mapping[k] && !['Space', 'KeyX', 'KeyP', 'Escape', 'Enter', 'KeyR'].includes(k)) return
   e.preventDefault()
   if (e.repeat) return
+  if (r.mode === 'rewind') {
+    if (k === 'Escape' || k === 'KeyP') pause()
+    return
+  }
   if (r.mode === 'ride') {
     if (mapping[k]) {
       held.add(mapping[k])
       press(mapping[k])
     }
     if (k === 'Space') press('jump')
-    if (k === 'KeyX') r.trick(steer())
+    if (k === 'KeyX') press('trick')
     if (k === 'KeyP' || k === 'Escape') pause()
   } else if (r.falling && (k === 'Enter' || k === 'Space')) {
     r.fallTime = fallDuration
@@ -411,6 +435,7 @@ refreshCourse()
 const route = el('route').querySelector('i')!,
   speedBar = document.querySelector<HTMLElement>('.speed i')!
 function cue() {
+  if (countdown || goTime) return ''
   if (r.dropping) return ''
   if (r.handstand) {
     const left = Math.max(0, balanceLimit - r.balance)
@@ -438,6 +463,14 @@ function cue() {
   return direction > 0 ? 'Aim for yellow  →' : '←  Aim for yellow'
 }
 function updateHUD() {
+  const signal = el('countdown')
+  const count = countdown ? String(Math.ceil(countdown)) : goTime ? 'Go!' : ''
+  if (signal.textContent !== count) {
+    for (const animation of signal.getAnimations()) animation.cancel()
+    signal.textContent = count
+    signal.classList.toggle('go', goTime > 0)
+    if (count && !world.reduce.matches) signal.animate({ scale: [1.18, 1] }, { duration: 180, easing: 'ease-out' })
+  }
   el('speed').textContent = String(Math.round(r.speed * 3.6))
   el('points').textContent = r.score.toLocaleString('en-GB')
   const bonus = r.bonusTime > 0 ? r.bonus : ''
@@ -458,7 +491,24 @@ function frame(now: number) {
   let dt = Math.min(0.1, (now - last) / 1000)
   last = now
   const playing = r.mode === 'ride'
-  if (playing) {
+  if (r.mode === 'rewind') {
+    r.step(world.reduce.matches ? rewindDuration : dt, 0, false)
+    if (r.mode !== 'rewind') {
+      show()
+      updateHUD()
+    } else el('rewinding').style.setProperty('--remaining', String(1 - r.rewindProgress))
+  } else if (playing) {
+    // Keep the street still until Go. Held directions apply from the first live frame.
+    if (countdown) {
+      const wait = Math.min(dt, countdown)
+      countdown -= wait
+      dt -= wait
+      if (countdown < 1e-9) {
+        countdown = 0
+        goTime = 0.6
+      }
+    }
+    goTime = Math.max(0, goTime - dt)
     while (dt > 0) {
       const step = Math.min(1 / 120, dt)
       r.step(step, steer(), down('duck'), down('forward'))
@@ -476,7 +526,7 @@ function frame(now: number) {
       }
       show()
     } else updateHUD()
-    sound.update(r)
+    if (!countdown) sound.update(r)
   } else if (r.falling) {
     const before = r.fallTime
     r.step(dt, 0, false)

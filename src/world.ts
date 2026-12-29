@@ -46,13 +46,14 @@ export class World {
   shutter = new Shutter()
   streetPlane = new T.Vector2()
   factors = new T.Vector2()
-  constructor(canvas: HTMLCanvasElement, model: T.Group) {
+  comic = false
+  constructor(canvas: HTMLCanvasElement, model: T.Group, comic = false) {
     this.rider = new Skater(model)
     this.renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance' })
     this.renderer.shadowMap.enabled = true
     this.renderer.shadowMap.type = T.PCFShadowMap
     this.scene.add(this.city, this.rider.root, this.sky, this.sun, this.sun.target)
-    this.buildCourse()
+    this.buildCourse(comic)
     this.sun.castShadow = true
     const shadow = this.sun.shadow
     const coarse = matchMedia('(pointer:coarse)').matches
@@ -79,7 +80,8 @@ export class World {
     new ResizeObserver(resize).observe(canvas)
     resize()
   }
-  buildCourse() {
+  buildCourse(comic = this.comic) {
+    this.comic = comic
     // The renderer and rider persist. Release the old blocks, car detail
     // variants and textures before building another level on the same canvas.
     const materials = new Set<T.Material>()
@@ -102,21 +104,22 @@ export class World {
     lightRight.crossVectors(hill, sunlight).normalize()
     lightUp.crossVectors(sunlight, lightRight).normalize()
     this.sun.color.setHex(climate.sun)
-    this.sun.intensity = climate.power
+    this.sun.intensity = comic ? Math.min(4.1, climate.power * 0.72 + 1.15) : climate.power
     const evening = course.id === 'tokyo' || course.id === 'shanghai'
     this.sky.color.setHex(evening ? 0x9ca9ff : 0xdae5ff)
     this.sky.groundColor.setHex(evening ? 0xd595b6 : 0xf7d4b9)
-    this.sky.intensity = climate.ambient
+    this.sky.intensity = comic ? (evening ? 1.65 : 2.15) : climate.ambient
+    this.renderer.shadowMap.type = comic ? T.BasicShadowMap : T.PCFShadowMap
     this.factors.set(climate.mist, climate.glow)
     this.scene.background = new T.Color(climate.sky[0])
-    this.scene.fog = new T.Fog(climate.fog, course.id === 'london' ? 5 : 20, climate.range)
-    this.cars = new StreetTraffic(this.city)
-    this.blocks = street(this.city)
-    this.backdrop = bay()
+    this.scene.fog = new T.Fog(climate.fog, course.id === 'london' ? 5 : 20, climate.range * (comic ? 1.18 : 1))
+    this.cars = new StreetTraffic(this.city, comic)
+    this.blocks = street(this.city, comic)
+    this.backdrop = bay(comic)
     this.skyline = skyline()
     this.weather = weather()
     this.city.add(this.backdrop, this.skyline.group, this.weather.lines)
-    atmosphere(this.scene, matchMedia('(pointer:coarse)').matches, this.streetPlane, this.factors)
+    atmosphere(this.scene, matchMedia('(pointer:coarse)').matches, this.streetPlane, this.factors, comic)
   }
   draw(r: Run, time: number) {
     const { camera: cam, rider, sun } = this
@@ -259,7 +262,7 @@ export class World {
       this.backdrop.position.x += 190 * opening
     }
     this.renderer.render(this.scene, cam)
-    if (r.mode === 'ride' && motion && r.speed > 0) {
+    if (!this.comic && r.mode === 'ride' && motion && r.speed > 0) {
       this.shutter.apply(this.renderer, r.speed * (r.slow ? 0.43 : 1), grade - pitch, cam.fov, turn)
     }
   }

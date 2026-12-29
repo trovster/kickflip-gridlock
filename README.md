@@ -53,11 +53,13 @@ Each metre is worth 5 points. A landed trick is worth 500 points, the next in th
 
 After a collision, press Enter or Space to skip the fall and go straight to the retry screen. The game skips the fall automatically when reduced motion is enabled on your device.
 
+Once you’ve ridden for more than five seconds, choose **Rewind** on the wipeout screen to go back about four seconds. The ride plays backwards in black and white. Colour returns for **3, 2, 1**, then you start skating on **Go!** You can hold a direction during the countdown to steer as soon as you set off. Your points and checkpoint roll back with the ride, and the bail still counts. With reduced motion enabled, the game jumps straight to the countdown.
+
 ## Run locally
 
 Use Node.js 24 or newer. Run `npm ci`, then `npm run dev`. Open the Vite address in a browser with WebGL 2. Append `?touch=1` to show the thumb controls on desktop.
 
-- `npm test` checks the route, collisions, scoring, skater poses and haptics.
+- `npm test` checks the route, collisions, rewinds, scoring, skater poses and haptics.
 - `npm run build` type-checks the game and builds the site in `dist/`.
 - `npm run portable` also creates a standalone `kickflip-gridlock.html` that opens without a server.
 - `npm run startup` generates the iOS startup artwork with Pillow. The Pages workflow runs this step before building.

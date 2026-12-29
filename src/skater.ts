@@ -243,7 +243,7 @@ export class Skater {
     if (r.invert) handstand(this, r)
     if (r.mode === 'title' || r.dropping) dropBoard(this, r.mode === 'title' ? 0 : r.dropTime, pitch, time)
     this.dust.update(r)
-    if (r.mode === 'crash') wipeout(this, r)
+    if (r.fallTime > 0) wipeout(this, r)
     this.rig.pose(this, r, reduce)
   }
 }

@@ -27,7 +27,7 @@ export function scuff() {
   })
   function update(r: Run) {
     const age = r.fallTime - r.groundImpact
-    group.visible = r.falling && age >= 0 && age < 0.87
+    group.visible = (r.falling || r.mode === 'rewind') && age >= 0 && age < 0.87
     if (!group.visible) return
     for (const { sprite, lag, spread, drift, size } of puffs) {
       const t = clamp((age - lag) / 0.56)

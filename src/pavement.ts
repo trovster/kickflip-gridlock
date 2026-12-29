@@ -46,7 +46,7 @@ function surface(b: Batch, map: T.Texture, width: number, depth: number, sheen =
   return mesh
 }
 
-function asphaltMap() {
+function asphaltMap(comic: boolean) {
   return paint(1024, 2048, (g) => {
     const r = random(781)
     g.fillStyle = {
@@ -60,6 +60,10 @@ function asphaltMap() {
       sydney: '#686669',
     }[course.id]
     g.fillRect(0, 0, 1024, 2048)
+    if (comic) {
+      aggregate(g, r, 0.044)
+      return
+    }
     // Resurfaced sections and sunken joins.
     for (let i = 0; i < 18; i++) {
       const x = r() * 1000,
@@ -156,7 +160,7 @@ function asphaltMap() {
   })
 }
 
-function asphalt() {
+function asphalt(comic: boolean) {
   const b = new Batch()
   const end = finish + (course.id === 'shanghai' ? 34 : 70)
   for (let s = -30; s < end; s++) {
@@ -177,8 +181,8 @@ function asphalt() {
       }
     }
   }
-  const ground = surface(b, asphaltMap(), 18, 36, 0xb4ada4, 46)
-  if (course.id === 'tokyo') {
+  const ground = surface(b, asphaltMap(comic), 18, 36, 0xb4ada4, 46)
+  if (course.id === 'tokyo' && !comic) {
     // Long broken pools of reflected signage. Project the camera ray onto
     // the street walls, distorting the reflection with the asphalt grain.
     const wet = ground.material as T.MeshPhongMaterial
@@ -205,7 +209,7 @@ function asphalt() {
   return ground
 }
 
-function markings() {
+function markings(comic: boolean) {
   const b = new Batch(),
     rails = new Batch()
   function strip(batch: Batch, c: number, x: number, w: number, s: number, t: number, h = 0.012) {
@@ -214,7 +218,7 @@ function markings() {
     batch.quad(c, [x - w / 2, a, -s], [x + w / 2, a, -s], [x + w / 2, d, -t], [x - w / 2, d, -t])
   }
   const white = 0xfffbf4,
-    gold = 0xffdb79
+    gold = comic ? 0xffb514 : 0xffdb79
   const id = course.id,
     middle = id === 'sf' || id === 'rio' || id === 'tokyo' || id === 'shanghai' ? gold : white
   for (let s = -30; s < finish + 20; s++) {
@@ -251,6 +255,7 @@ function markings() {
       }
     }
   }
+  if (comic) return id === 'sf' ? [b.mesh(false), rails.mesh(false)] : [b.mesh(false)]
   const worn = paint(512, 512, (g) => {
     const r = random(480)
     g.fillStyle = '#f5f3f0'
@@ -325,8 +330,8 @@ function kicker() {
   return [surface(deck, tread, 1.03, 1.03, 0x83807b, 28), trim.mesh()]
 }
 
-export function pavement(scene: T.Scene) {
-  scene.add(asphalt(), ...markings(), ...kicker())
+export function pavement(scene: T.Scene, comic: boolean) {
+  scene.add(asphalt(comic), ...markings(comic), ...kicker())
 }
 
 const stone = paint(512, 512, (g) => {

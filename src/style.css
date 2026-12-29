@@ -266,6 +266,41 @@ h1 img {
   border-color: #fff6;
   box-shadow: none;
 }
+#rewind {
+  color: var(--yellow);
+  border-color: currentColor;
+}
+#rewinding,
+[data-mode='rewind'] nav {
+  display: none;
+}
+[data-mode='rewind'] {
+  filter: grayscale(1);
+}
+[data-mode='rewind'] #rewinding {
+  position: absolute;
+  top: var(--t);
+  left: 50%;
+  transform: translateX(-50%) skew(-7deg);
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  background: #101010cf;
+  padding: 0.6em 1em;
+  color: white;
+  font: 400 clamp(18px, 3.2vmin, 30px)/1 Anton, sans-serif;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+#rewinding::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: 3px;
+  background: currentColor;
+  transform-origin: left;
+  transform: scaleX(var(--remaining, 1));
+}
 #instructions {
   text-align: left;
 }
@@ -362,6 +397,22 @@ dd {
   font-size: clamp(44px, 9.2vmin, 95px);
   letter-spacing: 0.02em;
 }
+#countdown {
+  position: absolute;
+  left: 50%;
+  top: 36%;
+  translate: -50% -50%;
+  transform: skew(-8deg);
+  font: 400 clamp(76px, 18vmin, 160px)/1 Anton, sans-serif;
+  text-transform: uppercase;
+  color: var(--paper);
+  -webkit-text-stroke: 0.055em var(--ink);
+  paint-order: stroke fill;
+  text-shadow: 0 0.055em var(--ink), 0 0.08em 0.16em #0009;
+}
+#countdown.go {
+  color: var(--yellow);
+}
 #cue {
   position: absolute;
   bottom: var(--b);
@@ -452,7 +503,9 @@ dd {
     color: var(--ink);
     scale: 1.04;
   }
-  .alt:hover {
+  .alt:hover,
+  #rewind:hover {
+    color: var(--ink);
     background: var(--yellow);
     border-color: var(--ink);
   }

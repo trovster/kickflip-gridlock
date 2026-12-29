@@ -14,6 +14,9 @@ export const extraSpeed = 5
 const downhillGain = 6.95
 export const topSpeed = coastingSpeed + downhillGain + extraSpeed
 export const fallDuration = 1.6
+export const rewindDuration = 1.65
+const rewindWindow = 5
+const samplesPerSecond = 60
 export const wheelsDown = 0.54
 export const pushOff = 0.64
 export const dropDuration = 0.92
@@ -205,7 +208,7 @@ export function collision(car: Vehicle, s: number, x: number, y: number, duck: n
   const length = van ? 2.67 : 2.35
   if (car.cross ? dx < length && dz < 1.14 : dx < 1.13 && dz < length) return car.cross ? 'crossing' : 'car'
 }
-export type Mode = 'title' | 'ride' | 'paused' | 'crash' | 'finish'
+export type Mode = 'title' | 'ride' | 'paused' | 'crash' | 'rewind' | 'finish'
 export type Cue = 'pop' | 'flip' | 'land' | 'bail' | 'clear' | 'win' | 'horn'
 export const tips = {
   balance: 'Lost your balance. Tap Down again to come out of a handstand before the timer runs out.',
@@ -219,6 +222,15 @@ export const moves = ['Kickflip', 'Heelflip', '360 shove-it', 'Christ Air', 'Bac
 export const christAir = 3
 export const backflip = 4
 type RampMove = typeof christAir | typeof backflip
+
+// Capture the simulation, including pending trick rewards and the checkpoint.
+// Checkpoints are replaced wholesale. Bails and audio belong to the attempt.
+function snapshot(run: Run) {
+  const { mode, crashes, sound, ...frame } = run
+  return frame
+}
+type RideFrame = ReturnType<typeof snapshot>
+
 export class Run {
   mode: Mode = 'title'
   s = 0
@@ -228,6 +240,12 @@ export class Run {
   duck = 0
   push = 0
   clock = 0
+  // Active play time runs at normal speed even when a trick slows the street.
+  rideTime = 0
+  // Keep the path back to the start of this attempt so consecutive rewinds
+  // can cross the same stretch. Private fields stay out of the snapshots.
+  #history: RideFrame[] = []
+  #rewind?: { elapsed: number; impact: number; target: RideFrame }
   dropTime = dropDuration
   private jumpQueued = false
   private rampMove?: RampMove
@@ -279,6 +297,12 @@ export class Run {
   get falling() {
     return this.mode === 'crash' && this.fallTime < fallDuration
   }
+  get canRewind() {
+    return !!this.rewindTarget()
+  }
+  get rewindProgress() {
+    return smooth((this.#rewind?.elapsed ?? 0) / rewindDuration)
+  }
   get groundImpact() {
     return 0.5 + 0.14 * this.y
   }
@@ -314,9 +338,64 @@ export class Run {
   reset(checkpoint = false, dropIn = false) {
     const save = this.save,
       crashes = this.crashes
+    this.#history.length = 0
+    this.#rewind = undefined
     Object.assign(this, new Run(), { sound: this.sound, mode: 'ride' })
     if (checkpoint) Object.assign(this, save, { save, crashes })
     if (dropIn && !this.s) this.dropTime = 0
+  }
+  private record() {
+    const last = this.#history.at(-1)
+    if (last && Math.floor(last.rideTime * samplesPerSecond) === Math.floor(this.rideTime * samplesPerSecond)) return
+    this.#history.push(snapshot(this))
+  }
+  private rewindTarget(): RideFrame | undefined {
+    if (this.mode !== 'crash' || this.falling || this.rideTime <= rewindWindow + 1e-9) return
+    // Prefer a point where steering is available, close to four seconds
+    // before impact. A long slow-motion jump can span the entire window.
+    let target: RideFrame | undefined
+    let best = Infinity
+    for (let i = this.#history.length - 1; i >= 0; i--) {
+      const frame = this.#history[i]
+      const back = this.rideTime - frame.rideTime
+      if (back > rewindWindow) break
+      if (back < 3) continue
+      const midTrick = frame.duration || frame.onRamp || frame.invert || frame.handstand
+      const cost = Math.abs(back - 4) + (midTrick ? 2 : 0)
+      if (cost < best) {
+        target = frame
+        best = cost
+      }
+    }
+    return target
+  }
+  rewind() {
+    const target = this.rewindTarget()
+    if (!target) return
+    this.#rewind = { elapsed: 0, impact: this.rideTime, target }
+    this.mode = 'rewind'
+  }
+  private reverse(dt: number) {
+    const rewind = this.#rewind!
+    rewind.elapsed += dt
+    const { impact, target } = rewind
+    // Unroll the deterministic fall first, then consume the recorded path.
+    // Discarding future frames here lets a subsequent ride branch cleanly.
+    const time = mix(impact + fallDuration, target.rideTime, this.rewindProgress)
+    if (time >= impact) {
+      this.fallTime = time - impact
+      return
+    }
+    let frame = this.#history.at(-1)!
+    while (frame !== target && frame.rideTime > time) {
+      this.#history.pop()
+      frame = this.#history.at(-1)!
+    }
+    Object.assign(this, frame)
+    if (rewind.elapsed >= rewindDuration) {
+      this.#rewind = undefined
+      this.mode = 'ride'
+    }
   }
   message(text: string) {
     this.notice = text
@@ -391,6 +470,10 @@ export class Run {
     this.big = this.onRamp = false
   }
   step(dt: number, steer: number, crouch: boolean, forward = false) {
+    if (this.mode === 'rewind') {
+      this.reverse(dt)
+      return
+    }
     if (this.falling) {
       this.fallTime = Math.min(fallDuration, this.fallTime + dt)
       return
@@ -404,6 +487,8 @@ export class Run {
       if (this.jumpQueued) this.jump()
       dt -= dropDuration - before
     }
+    this.record()
+    this.rideTime += dt
     dt *= this.slow ? 0.43 : 1
     this.clock += dt
     this.timer -= dt

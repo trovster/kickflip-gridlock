@@ -26,6 +26,8 @@ const foliage = new T.MeshLambertMaterial({
   side: T.DoubleSide,
   emissive: 0x162011,
 })
+const canopy = new T.SphereGeometry(1, 6, 4)
+const upright = new T.Quaternion()
 export class Trees {
   b = new Batch()
   uv: number[] = []
@@ -35,7 +37,7 @@ export class Trees {
     m.material = foliage
     return m
   }
-  add(b: Batch, side: number, s: number, rand: () => number) {
+  add(b: Batch, side: number, s: number, rand: () => number, comic: boolean) {
     const x = side * 9.8,
       y = road(s),
       z = -s,
@@ -54,6 +56,11 @@ export class Trees {
         reach = i === 6 ? 0 : 1.2 + rand() * 0.6
       const center: Point = [x + reach * Math.cos(a), y + h + 1.75 - reach + rand(), z + reach * Math.sin(a)]
       b.rod(0x58483f, [x, y + h * 0.58, z], center, 0.096, 0.03)
+      if (comic) {
+        const palette = course.id === 'london' ? [0x459454, 0x8bb439, 0xa0b94a] : colors
+        b.add(canopy, palette[i % 3], ...center, 1.45, 1.28 + rand() * 0.72, 1.52, upright)
+        continue
+      }
       for (let j = 0; j < 3; j++) {
         const t = a + j * 1.05,
           r = 1.45 + rand() * 0.62

@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { clone } from 'three/addons/utils/SkeletonUtils.js'
 import { modules } from './harness.mjs'
-import { Run, selectCourse, traffic, truck, wheelsDown, dropDuration, ramp } from '../src/run.ts'
+import { Run, selectCourse, traffic, truck, wheelsDown, dropDuration, ramp, fallDuration, rewindDuration } from '../src/run.ts'
 import { defaults, tees } from '../src/gear.ts'
 import { courseById } from '../src/courses.ts'
 
@@ -411,6 +411,38 @@ test('a wipeout rolls on the road, separates the board, and restores the stance 
   }
   r.reset(true)
   assert.ok(pose(r).equals(start))
+  assert.equal(skater.skid.visible, false)
+  assert.equal(skater.dust.group.visible, false)
+})
+
+test('rewind retraces the wipeout and puts the rider back on the board before an ollie', () => {
+  const r = new Run()
+  r.reset()
+  r.x = 0
+  const takeoff = 212 / 120
+  for (let i = 0; i < 1200 && r.mode === 'ride'; i++) {
+    if (i === 212) r.jump()
+    r.step(1 / 120, 0, false)
+  }
+  const impact = r.rideTime
+  const forward = Object.assign(new Run(), r)
+  r.step(fallDuration, 0, false)
+  r.rewind()
+  r.step(0.4, 0, false)
+  assert.equal(r.mode, 'rewind')
+  forward.step(r.fallTime, 0, false)
+  pose(forward)
+  const parts = [skater.head, skater.shirt, skater.deck]
+  const falling = parts.map(part => part.matrixWorld.clone())
+  pose(r)
+  assert.ok(parts.every((part, i) => part.matrixWorld.equals(falling[i])))
+  assert.ok(skater.dust.group.visible && skater.skid.visible)
+
+  r.step(rewindDuration, 0, false)
+  pose(r)
+  assert.equal(r.mode, 'ride')
+  assert.ok(impact - 4 > takeoff && r.rideTime < takeoff && r.rideTime >= impact - 5)
+  assert.equal(r.inAir, false)
   assert.equal(skater.skid.visible, false)
   assert.equal(skater.dust.group.visible, false)
 })

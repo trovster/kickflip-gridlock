@@ -4,14 +4,14 @@ import { course, random, road } from './run'
 
 // One atlas for the whole route. Storeys, panes, shopfronts and enamel
 // signs can be combined independently without a material per storefront.
-export function shopMaterial() {
+export function shopMaterial(comic: boolean) {
   const night = course.id === 'tokyo'
   const bund = course.id === 'shanghai'
   const signs = bund
     ? ['#ffc672', '#991627', '#fce8c6', '#00695f']
     : night
       ? ['#fc80b3', '#ce1231', '#7cf7ff', '#284fd8']
-      : ['#e7dcc5', '#263441', '#e6bb6d', '#22201f']
+      : comic ? ['#ffd345', '#126979', '#fff1c6', '#db372e'] : ['#e7dcc5', '#263441', '#e6bb6d', '#22201f']
   const atlas = paint(2048, 1024, (g) => {
     const rand = random(649)
     const rect = (color: string | CanvasGradient, x: number, y: number, w: number, h: number) => {
@@ -31,6 +31,11 @@ export function shopMaterial() {
       g.rect(0, 0, 1024, 256)
       g.clip()
       rect('#f9f7f2', 0, 0, 1024, 256)
+      if (comic) {
+        rect('#ddd6e4', 0, 0, 1024, 10)
+        g.restore()
+        continue
+      }
       if (i === 0) {
         for (let y = 0; y < 256; y += 8) {
           for (let x = y % 16 ? -10 : 0; x < 1024; x += 20) {
@@ -64,6 +69,14 @@ export function shopMaterial() {
     for (let i = 0; i < 16; i++) {
       g.save()
       g.translate(1024 + (i % 8) * 128, Math.floor(i / 8) * 192)
+      if (comic) {
+        rect('#fff1ce', 0, 0, 128, 192)
+        rect((night || bund) && i % 3 === 0 ? '#ffb648' : i % 3 ? '#243353' : '#425d7a', 7, 7, 114, 178)
+        rect('#fff1ce', 0, 74, 128, 6)
+        if (i % 4 === 2) rect('#fff1ce', 61, 0, 6, 192)
+        g.restore()
+        continue
+      }
       g.beginPath()
       g.rect(0, 0, 128, 192)
       g.clip()
@@ -97,6 +110,22 @@ export function shopMaterial() {
     for (let i = 0; i < 8; i++) {
       g.save()
       g.translate(1024 + (i % 4) * 256, 384 + Math.floor(i / 4) * 320)
+      if (comic) {
+        rect('#1b2039', 0, 0, 256, 320)
+        rect('#385373', 9, 9, 238, 295)
+        g.fillStyle = '#537497'
+        g.beginPath()
+        g.moveTo(9, 293)
+        g.lineTo(175, 9)
+        g.lineTo(243, 9)
+        g.lineTo(71, 293)
+        g.fill()
+        rect('#19213c', 0, 60, 256, 9)
+        rect('#19213c', 122, 0, 10, 320)
+        if (i === 7) rect('#ffb934', 140, 169, 8, 59)
+        g.restore()
+        continue
+      }
       shade(256, 320, i % 2 ? '#867f74' : '#646668', '#423c38')
       if (i === 2) {
         for (let y = 0; y < 320; y += 7) {
@@ -131,10 +160,11 @@ export function shopMaterial() {
       const light = i % 4 === 0 || i % 4 === 2
       rect(signs[i % 4], x, y, 256, 64)
       g.fillStyle = light ? '#32221a' : '#faf3da'
-      g.font = i % 3 ? 'bold 32px sans-serif' : 'bold 35px serif'
+      g.font = comic ? '38px Anton, sans-serif' : i % 3 ? 'bold 32px sans-serif' : 'bold 35px serif'
       g.textAlign = 'center'
       g.fillText(shop, x + 128, y + 44, 217)
     }
+    if (comic) return
     const pixels = g.getImageData(0, 0, 2048, 1024)
     for (let i = 0; i < pixels.data.length; i += 4) {
       const n = 24 * (rand() - 0.5)
@@ -147,7 +177,7 @@ export function shopMaterial() {
   return new T.MeshLambertMaterial({
     map: atlas,
     vertexColors: true,
-    emissive: night ? 0x98929f : bund ? 0x73594e : 0x393638,
+    emissive: night ? 0x98929f : bund ? 0x73594e : comic ? 0x151424 : 0x393638,
     emissiveMap: atlas,
   })
 }
@@ -164,13 +194,20 @@ const palettes = {
 }
 const trims = [0xdacbb8, 0xe8dbc1, 0x574c41, 0xceba9d, 0x453933]
 const stripes = [0x322e2e, 0x264144, 0x8a483d, 0x313e4e, 0x34302e]
+const comicStripes = [0xd81924, 0x058577, 0xff9d00, 0x1465ac, 0xe54928]
+const comicWalls = {
+  sf: [0xe25840, 0xf1ba48, 0xc5573c, 0xf79c41, 0xff7956, 0x2fa6a2, 0xfabd38, 0xd35648, 0xf1bb85, 0x518fa0],
+  london: [0xb34e32, 0xe39649, 0xd87245, 0xcb4938, 0xa54c37, 0xce613b, 0x904134, 0xf5d895],
+}
 const shopsides = [0x332e2a, 0x3c3432, 0x6b2924, 0x373435, 0xd3c5af]
 const metal = 0x382f2b
 
 export class Buildings {
   private facade: T.MeshLambertMaterial
-  constructor(material: T.MeshLambertMaterial) {
+  private comic: boolean
+  constructor(material: T.MeshLambertMaterial, comic: boolean) {
     this.facade = material
+    this.comic = comic
   }
   private tiles = new Batch()
   private uv: number[] = []
@@ -184,7 +221,7 @@ export class Buildings {
 
   add(b: Batch, side: number, at: number, w: number, i: number, r: () => number, corner: boolean) {
     const id = course.id,
-      walls = palettes[id]
+      walls = this.comic && (id === 'sf' || id === 'london') ? comicWalls[id] : palettes[id]
     const wall = walls[i % walls.length]
     const trim = id === 'london' || id === 'paris' || id === 'cape' || id === 'sydney' ? 0xe1d7bd : trims[i % trims.length]
     const base = road(at),
@@ -374,7 +411,7 @@ export class Buildings {
         stride = (size - 0.55) / steps
       for (let k = 0; k < steps; k++) {
         const dz = z + (k + 0.5 - steps / 2) * stride
-        const c = k % 2 ? stripes[i % stripes.length] : 0xe9decb
+        const c = k % 2 ? (this.comic ? comicStripes : stripes)[i % stripes.length] : 0xe9decb
         const edge = (x: number, y: number, d: number) => point(x, y, dz + (d * stride) / 2)
         b.quad(c, edge(-0.23, 3.49, -1), edge(-1.68, 2.89, -1), edge(-1.68, 2.89, 1), edge(-0.23, 3.49, 1))
         b.quad(c, edge(-1.68, 2.89, -1), edge(-1.68, 2.67, -1), edge(-1.68, 2.67, 1), edge(-1.68, 2.89, 1))

@@ -7,12 +7,19 @@ const blink = new T.MeshBasicMaterial({ color: 0xffbb29 })
 const bulb = new T.BoxGeometry(0.236, 0.167, 0.108)
 export class StreetTraffic {
   models = new Map<string, T.Mesh>()
+  entries
+  private comic: boolean
+  constructor(scene: T.Scene, comic = false) {
+    this.comic = comic
+    this.entries = traffic.map((car) => this.entry(car))
+    for (const e of this.entries) scene.add(e.g)
+  }
   private model(car: Vehicle, detail: boolean) {
     const key = car.kind + car.paint + detail
-    if (!this.models.has(key)) this.models.set(key, vehicle(car.kind, car.paint, detail))
+    if (!this.models.has(key)) this.models.set(key, vehicle(car.kind, car.paint, detail, this.comic))
     return this.models.get(key)!
   }
-  entries = traffic.map((car) => {
+  private entry(car: Vehicle) {
     const g = new T.Group()
     const model = this.model(car, car.kind === 'semi').clone()
     if (course.left && !car.cross) g.scale.x = -1
@@ -26,7 +33,7 @@ export class StreetTraffic {
             ? shadow(3.8, 7.6)
             : shadow(3.46, 6.92),
     )
-    const panel = car.door ? door(car.kind, car.paint) : null
+    const panel = car.door ? door(car.kind, car.paint, this.comic) : null
     const lights = new T.Group()
     if (panel) {
       panel.position.set(-0.915, 0, -1.021)
@@ -38,9 +45,6 @@ export class StreetTraffic {
       g.add(panel, lights)
     }
     return { g, car, panel, lights, model }
-  })
-  constructor(scene: T.Scene) {
-    for (const e of this.entries) scene.add(e.g)
   }
   update(s: number, time: number, riderX: number, coast = 0) {
     for (const { g, car, panel, lights, model } of this.entries) {
@@ -57,7 +61,7 @@ export class StreetTraffic {
         g.visible = false
       if (!g.visible) continue
       // Swap geometry on the shared material as trim and wheel detail become visible.
-      if (!semi) model.geometry = this.model(car, p.at - s < 34).geometry
+      if (!semi && !this.comic) model.geometry = this.model(car, p.at - s < 34).geometry
       g.position.set(p.x, road(p.at), -p.at)
       g.rotation.set(car.cross ? 0 : slope(p.at, 2), heading(car), 0)
       if (panel) {

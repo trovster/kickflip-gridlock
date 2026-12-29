@@ -157,6 +157,7 @@
           <div id="bonus" role="status"></div>
         </div>
         <div id="cue" role="status"></div>
+        <div id="countdown" role="status" aria-atomic="true"></div>
         <div class="speed"><strong id="speed">40</strong> km/h<div><i></i></div></div>
         <div id="thumbs">
           <div>
@@ -169,6 +170,10 @@
             <button data-input="jump" id="jump">Jump</button>
           </div>
         </div>
+      </div>
+      <div id="rewinding" role="status">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="m11 5-9 7 9 7ZM22 5l-9 7 9 7Z"/></svg>
+        Rewinding
       </div>
       <section id="panel" hidden aria-labelledby="heading">
         <div class="sheet">
@@ -191,6 +196,10 @@
           <div id="stats"></div>
           <div class="options">
             <button class="action" id="primary"><span></span></button>
+            <button class="action alt" id="rewind" hidden>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="m11 5-9 7 9 7ZM22 5l-9 7 9 7Z"/></svg>
+              <span>Rewind</span>
+            </button>
             <button class="action alt" id="again"><span>Restart run</span></button>
             <button class="action alt" id="back"><span>Main menu</span></button>
           </div>

@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   Run, selectCourse, collision, traffic, position, doorAngle, escapeLines, lineRadius, junctions, truck, ramp, finish, road,
-  extraSpeed, fallDuration, wheelsDown, dropDuration, balanceLimit, christAir, backflip,
+  extraSpeed, fallDuration, rewindDuration, wheelsDown, dropDuration, balanceLimit, christAir, backflip,
 } from '../src/run.ts'
 import { courseById } from '../src/courses.ts'
 
@@ -204,6 +204,109 @@ test('a collision plays out once with distance and points frozen until retry', (
   assert.equal(r.fallTime + r.push + r.spinYaw, 0)
   assert.equal(r.crashes, 1)
 })
+test('rewind needs more than five active seconds, excluding the drop, pause and fall', () => {
+  for (const ticks of [599, 600, 601]) {
+    const r = new Run()
+    r.reset(false, true)
+    r.x = 0
+    r.step(dropDuration, 0, false)
+    r.mode = 'paused'
+    r.step(6, 0, false)
+    r.mode = 'ride'
+    for (let i = 0; i < ticks - 1; i++) r.step(dt, 0, false)
+    r.s = 51.65
+    r.x = 1.8
+    r.step(dt, 0, false)
+    assert.ok(r.falling)
+    assert.equal(r.canRewind, false)
+    r.rewind()
+    assert.equal(r.mode, 'crash')
+    r.step(fallDuration, 0, false)
+    assert.equal(r.canRewind, ticks > 600)
+    r.rewind()
+    assert.equal(r.mode, ticks > 600 ? 'rewind' : 'crash')
+    r.reset(true)
+    assert.equal(r.rideTime, 0)
+    assert.equal(r.canRewind, false)
+  }
+})
+
+test('rewind eases through the fall and actual slow-motion trick, then discards its points', () => {
+  const r = ride(0, 0)
+  const events = []
+  r.sound = cue => events.push(cue)
+  const trace = new Map()
+  const pose = () => [r.s, r.x, r.vx, r.y, r.air, r.spinYaw, r.flip, r.points, r.clock, r.save.s]
+  for (let i = 0; i < 1200 && r.mode === 'ride'; i++) {
+    if (i === 370) {
+      r.jump()
+      r.trick(0)
+    }
+    trace.set(r.rideTime, pose())
+    r.step(dt, r.inAir ? 1 : 0, false)
+  }
+  assert.equal(r.mode, 'crash')
+  assert.equal(r.tricks, 1)
+  assert.ok(r.clock < r.rideTime)
+  const impact = r.rideTime
+  r.step(fallDuration, 0, false)
+  events.length = 0
+  r.rewind()
+  const progress = []
+  let sawTrick = false
+  let last = impact + fallDuration
+  for (let i = 1; i < 100; i++) {
+    r.step(rewindDuration / 100, -1, true, true)
+    assert.equal(r.mode, 'rewind')
+    const time = r.rideTime + r.fallTime
+    assert.ok(time <= last)
+    last = time
+    if (i % 10 === 0) progress.push(r.rewindProgress)
+    if (!r.fallTime) {
+      assert.deepEqual(pose(), trace.get(r.rideTime))
+      if (r.slow && r.spinDirection) sawTrick = true
+    }
+  }
+  assert.ok(sawTrick)
+  const middle = progress[4] - progress[3]
+  assert.ok(middle > 3 * progress[0] && middle > 3 * (1 - progress[8]))
+  r.step(0.02, 0, false)
+  assert.equal(r.mode, 'ride')
+  assert.ok(Math.abs(impact - r.rideTime - 4) < dt * 2)
+  assert.equal(r.fallTime, 0)
+  assert.equal(r.tricks + r.points, 0)
+  assert.equal(r.crashes, 1)
+  assert.deepEqual(events, [])
+  r.jump()
+  assert.deepEqual(events, ['pop'])
+})
+
+test('rewinding across a checkpoint restores the previous block and records a fresh path', () => {
+  const r = ride()
+  for (let i = 0; i < 1600 && r.mode === 'ride'; i++) {
+    const error = (r.s < 35 ? 1.8 : r.s < 100 ? -1.28 : 4.9) - r.x - r.vx * 0.095
+    r.step(dt, Math.abs(error) < 0.04 ? 0 : Math.sign(error), false)
+  }
+  r.step(fallDuration, 0, false)
+  assert.equal(r.save.cleared, 1)
+  r.rewind()
+  r.step(rewindDuration, 0, false)
+  assert.equal(r.save.s, 0)
+  assert.equal(r.cleared, 0)
+  assert.ok(r.x < 0 && r.s < junctions[0])
+  // Take a different line on the same stretch and crash again.
+  for (let i = 0; i < 800 && r.mode === 'ride'; i++) r.step(dt, 1, false)
+  const impact = r.rideTime
+  r.step(fallDuration, 0, false)
+  assert.ok(r.canRewind)
+  r.rewind()
+  r.step(rewindDuration, 0, false)
+  assert.equal(r.crashes, 2)
+  assert.ok(Math.abs(impact - r.rideTime - 4) < dt * 2)
+  assert.equal(r.save.s, 0)
+  assert.equal(r.mode, 'ride')
+})
+
 test('tricks use air time, slow traffic too and award points only on landing', () => {
   const r = ride()
   r.trick(0)

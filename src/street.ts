@@ -88,7 +88,7 @@ class Palms {
     m.material = leaves
     return m
   }
-  add(b: Batch, side: number, s: number, h: number, r: () => number) {
+  add(b: Batch, side: number, s: number, h: number, r: () => number, comic: boolean) {
     const x = side * 9.84,
       y = road(s),
       z = -s
@@ -96,6 +96,24 @@ class Palms {
     const top = trunk(1)
     b.rod(0x695449, trunk(0), top, 0.212, 0.132)
     b.rod(0x59483b, trunk(0.89), top, 0.16, 0.32)
+    if (comic) {
+      // A folded ribbon per palm leaf, catching the sun along one edge.
+      for (let j = 0; j < 14; j++) {
+        const a = j * 2.4 + s, dx = Math.cos(a), dz = Math.sin(a)
+        const reach = 2.45 + r(), bend = 2.1 + r() - j * 0.13
+        const point = (t: number, edge: number): Point => [
+          top[0] + dx * t * reach - edge * dz,
+          top[1] + 3.7 * t * (1 - t) - bend * t * t - 0.54 * Math.abs(edge),
+          top[2] + dz * t * reach + edge * dx,
+        ]
+        for (const d of [-1, 1]) {
+          const c = d > 0 ? 0x74aa3d : 0x27794a
+          b.quad(c, top, point(0.45, 0), point(0.45, d * 0.42), point(0.15, d * 0.19))
+          b.quad(c, point(0.45, 0), point(1, 0), point(0.76, d * 0.26), point(0.45, d * 0.42))
+        }
+      }
+      return
+    }
     for (let j = 0; j < 19; j++) {
       const t = 0.04 + j * 0.049
       b.rod(j % 2 ? 0x594a41 : 0x816955, trunk(t), trunk(t + 0.012), 0.224 - t * 0.08, 0.216 - t * 0.08)
@@ -203,10 +221,10 @@ function lights(b: Batch, g: T.Group, s: number, index: number) {
   g.add(glow)
 }
 
-function streetBlock(start: number, end: number, index: number, facade: T.MeshLambertMaterial) {
+function streetBlock(start: number, end: number, index: number, facade: T.MeshLambertMaterial, comic: boolean) {
   const g = new T.Group(),
     b = new Batch(),
-    shops = new Buildings(facade),
+    shops = new Buildings(facade, comic),
     halos = new Halos(),
     trees = new Trees(),
     palms = new Palms(),
@@ -245,8 +263,8 @@ function streetBlock(start: number, end: number, index: number, facade: T.MeshLa
     for (let s = start + (side > 0 ? 3 : 10); s < edge - 1; s += id === 'paris' ? 14 : id === 'rio' ? 15.4 : 21.6) {
       if (id === 'rio' && side === 1 && s < 35) continue
       if (id === 'sf' || id === 'rio' || id === 'cape' || (id === 'sydney' && side < 0))
-        palms.add(b, side, s, 6.3 + r() * 3.1, r)
-      else if (id !== 'tokyo') trees.add(b, side, s, r)
+        palms.add(b, side, s, 6.3 + r() * 3.1, r, comic)
+      else if (id !== 'tokyo') trees.add(b, side, s, r, comic)
     }
     if (id === 'rio' && index === 0) {
       // Stone terrace and stepping retaining walls around the lookout.
@@ -277,7 +295,7 @@ function streetBlock(start: number, end: number, index: number, facade: T.MeshLa
         b.box(0xbaa68c, x, h + 0.56, -s, 3.53, 0.13, 4.91)
         for (let j = -2; j <= 2; j++) b.ball(j % 2 ? 0x436545 : 0x606e36, x, h + 0.68, j * 0.83 - s, 1.18, 0.52, 0.79)
         if (k % 2 === 0) {
-          if (id === 'cape' || id === 'sydney' || id === 'rio') palms.add(b, side, s, 6.4 + 2 * r(), r)
+          if (id === 'cape' || id === 'sydney' || id === 'rio') palms.add(b, side, s, 6.4 + 2 * r(), r, comic)
           else if (id !== 'tokyo') trees.add(b, side, s, r)
           else furniture(b, side, s, halos)
         }
@@ -302,7 +320,7 @@ function streetBlock(start: number, end: number, index: number, facade: T.MeshLa
   return g
 }
 
-function goal() {
+function goal(comic: boolean) {
   const b = new Batch(),
     g = new T.Group(),
     palms = new Palms(),
@@ -356,7 +374,7 @@ function goal() {
   for (const side of [-1, 1]) {
     for (let i = 0; i < 4; i++) {
       if (sf || course.id === 'cape' || course.id === 'rio')
-        palms.add(b, side, finish + 29 + 7 * i, 6.2 + i * 0.51, random(107 + i * 5))
+        palms.add(b, side, finish + 29 + 7 * i, 6.2 + i * 0.51, random(107 + i * 5), comic)
       b.box(0xa05232, side * 7.62, wharf + 0.54, -finish - 31 - i * 7, 0.76, 0.11, 3)
       b.box(0xa05232, side * 7.94, wharf + 0.88, -finish - 31 - i * 7, 0.115, 0.65, 3)
       for (const off of [-1, 1]) b.box(iron, side * 7.62, wharf + 0.28, -finish - 31 - i * 7 + off, 0.53, 0.53, 0.11)
@@ -374,14 +392,14 @@ function goal() {
   if (sf || course.id === 'rio' || course.id === 'cape') g.add(palms.mesh())
   return g
 }
-export function street(scene: T.Scene) {
+export function street(scene: T.Scene, comic = false) {
   texts.clear()
-  const facade = shopMaterial()
-  pavement(scene)
-  scene.add(goal())
+  const facade = shopMaterial(comic)
+  pavement(scene, comic)
+  scene.add(goal(comic))
   const groups = [...junctions, finish + 34].map((s, i) => {
     const start = i ? junctions[i - 1] + 9 : -20
-    const group = streetBlock(start, s - 9, i, facade)
+    const group = streetBlock(start, s - 9, i, facade, comic)
     scene.add(group)
     return { group, start, end: s }
   })

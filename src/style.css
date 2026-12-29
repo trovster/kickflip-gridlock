@@ -70,6 +70,22 @@ canvas,
 [data-slow='true'] .shade {
   box-shadow: inset 0 0 9vmin #ffdeb657;
 }
+#impact {
+  pointer-events: none;
+  position: absolute;
+  width: min(63cqw, 45cqh, 520px);
+  top: clamp(22cqh, 20cqw, 32cqh);
+  left: calc(50% + var(--side) * min(10cqw, 19cqh));
+}
+#impact img {
+  display: block;
+  width: 100%;
+}
+#heading img {
+  display: block;
+  margin: auto;
+  height: clamp(50px, 14vmin, 112px);
+}
 button {
   position: relative;
   color: inherit;
@@ -111,6 +127,107 @@ nav {
   right: var(--r);
   display: flex;
   gap: 10px;
+}
+#comic {
+  display: none;
+  align-items: center;
+  gap: 0.5em;
+  padding: 0 0.85em;
+  border-radius: 3em;
+  border: 1px solid #ffffff75;
+  color: var(--paper);
+  background: #12151ad9;
+  letter-spacing: 0.05em;
+  font-size: clamp(15px, 2.1vmin, 21px);
+}
+[data-mode='title'] #comic {
+  display: flex;
+}
+#comic svg {
+  font-size: 1.45em;
+  color: var(--yellow);
+}
+#comic i {
+  width: 2em;
+  border-radius: 2em;
+  background: #ffffff47;
+  padding: 0.14em;
+}
+#comic i::before {
+  content: '';
+  display: block;
+  width: 0.85em;
+  height: 0.85em;
+  border-radius: 50%;
+  background: white;
+}
+#comic[aria-pressed='true'] {
+  border-color: #ffca27;
+}
+#comic[aria-pressed='true'] i {
+  background: #ffca27;
+}
+#comic[aria-pressed='true'] i::before {
+  margin-left: auto;
+  background: #171728;
+}
+.comic {
+  --ink: #161526;
+  --yellow: #ffcb20;
+  --paper: #fffae6;
+}
+.comic .menu .action {
+  border: 2px solid var(--ink);
+  box-shadow: 3px 4px var(--ink);
+}
+.comic .menu .alt {
+  background: #151526e8;
+  border-color: var(--paper);
+}
+.comic h1 {
+  position: relative;
+  filter: drop-shadow(0 1px var(--paper)) drop-shadow(0 -1px var(--paper)) drop-shadow(0 5px 9px #10102055);
+}
+.comic h1::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--ink);
+  clip-path: polygon(13% 9%, 94% 0%, 89% 39%, 100% 38%, 92% 85%, 0% 98%, 9% 51%, 5% 52%);
+}
+.comic h1 img {
+  position: relative;
+  filter: saturate(1.5) brightness(1.13) drop-shadow(-0.4cqw 0.6cqw #fe5223);
+}
+@media (max-width: 515px) {
+  #comic svg {
+    display: none;
+  }
+  #comic {
+    padding-inline: 0.55em;
+    font-size: 14px;
+  }
+  [data-mode='title'] nav {
+    gap: 5px;
+  }
+  #location {
+    max-width: calc(100cqw - var(--l) - var(--r) - 254px);
+    text-wrap: balance;
+    line-height: 1.14;
+  }
+}
+@media (max-width: 380px) {
+  #comic i {
+    display: none;
+  }
+  #comic[aria-pressed='true'] {
+    background: var(--yellow);
+    color: var(--ink);
+  }
+  #location {
+    max-width: calc(100cqw - var(--l) - var(--r) - 218px);
+    font-size: 14px;
+  }
 }
 .circle,
 #thumbs button {
@@ -504,6 +621,7 @@ dd {
     scale: 1.04;
   }
   .alt:hover,
+  .comic .menu .alt:hover,
   #rewind:hover {
     color: var(--ink);
     background: var(--yellow);

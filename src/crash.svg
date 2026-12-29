@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 332" stroke="#120f1b" stroke-linejoin="round" stroke-linecap="round">
+  <defs>
+    <path id="star" d="m1 -24 6 16 19 4 -16 10 2 19 -14 -12 -19 6 9 -17 -11 -15 18 4Z"/>
+    <path id="smoke" fill="white" stroke-width="4" d="M-8 15C-26 29 -44 5 -29 -7C-34 -27 -12 -36 1 -22C13 -36 40 -17 28 -2C43 9 28 28 11 22L3 16 13 81 -5 20Z"/>
+    <pattern id="gold" width="12" height="12" patternUnits="userSpaceOnUse" stroke="none">
+      <rect width="12" height="12" fill="#ffdc12"/><circle cx="3" cy="3" r="2.4" fill="#ffbd08"/><circle cx="9" cy="9" r="2.4" fill="#ffbd08"/>
+    </pattern>
+    <g id="word" fill-rule="evenodd">
+      <path transform="translate(55 119) rotate(-6)" d="M75 5 60 38C45 18 29 35 29 57C29 78 48 70 68 52L62 90C44 103 0 105 0 66C-1 17 33 -14 75 5Z"/>
+      <path transform="translate(137 100) rotate(-2)" d="M0 0C45 -6 79 -2 70 34Q68 48 52 57L72 93 36 100 28 65 25 99 -4 101ZM30 21 28 46Q44 44 44 30Q44 21 30 21Z"/>
+      <path transform="translate(208 97)" d="M-5 96 26 0 62 2 77 96 47 99 45 81 23 81 20 99ZM29 60 45 60 41 25Z"/>
+      <path transform="translate(291 100) rotate(3)" d="M64 7 51 34C33 15 18 29 41 42C82 68 45 117 -5 92L4 64C24 84 42 74 20 58C-22 28 17 -17 64 7Z"/>
+      <path transform="translate(356 104) rotate(7)" d="M0 3 30 1 28 37 46 35 47 1 76 -3 71 95 41 98 45 62 25 62 23 96 -4 94Z"/>
+      <path transform="translate(449 117) rotate(11)" d="M0 0 33 3 18 63 1 63ZM8 68A14 13 0 1 1 7 94A14 13 0 1 1 8 68Z"/>
+    </g>
+  </defs>
+  <path stroke-width="5" fill="url(#gold)" d="M25 179Q155 166 77 77Q213 145 172 16Q234 119 280 30Q294 130 439 33Q338 164 494 152Q381 191 466 266Q336 188 333 305Q269 214 225 309Q192 196 74 272Q157 195 25 179Z"/>
+  <g>
+    <use href="#smoke" transform="translate(137 47) rotate(-39) scale(.94)"/>
+    <use href="#smoke" transform="translate(390 60) rotate(48) scale(.85)"/>
+    <use href="#smoke" transform="translate(135 275) rotate(-139) scale(1.16)"/>
+    <use href="#smoke" transform="translate(400 274) rotate(137) scale(.73)"/>
+  </g>
+  <g stroke-width="4.6">
+    <g fill="#fa2638"><use href="#star" transform="translate(303 35) rotate(18)"/><use href="#star" transform="translate(206 284) rotate(-25)"/><use href="#star" transform="translate(470 239) rotate(15)"/></g>
+    <g fill="#ffdb0b"><use href="#star" transform="translate(39 116) rotate(-10)"/><use href="#star" transform="translate(218 52) scale(.64)"/><use href="#star" transform="translate(433 101) rotate(12) scale(.89)"/><use href="#star" transform="translate(96 220) scale(.77)"/></g>
+  </g>
+  <path stroke-width="3" fill="#170f1a" d="M240 20 245 20 247 64ZM258 57 267 39 270 42ZM379 226 404 238 401 241ZM137 237 157 220 144 237ZM83 59 91 63 121 95Z"/>
+  <use href="#word" x="-6" y="8" stroke-width="6" fill="#120f1b"/>
+  <use href="#word" stroke-width="5.3" fill="#ff6118"/>
+</svg>

@@ -22,6 +22,7 @@ import { World } from './world'
 import { Haptics } from './Haptics'
 import { Sound } from './sound'
 import { customise } from './customise'
+import { impactBursts } from './impact'
 
 if ((navigator as Navigator & { standalone?: boolean }).standalone) {
   const root = document.documentElement
@@ -68,7 +69,20 @@ const [skater] = await Promise.all([
   document.fonts.load('400 90px Anton'),
   document.fonts.load('700 60px "Barlow Condensed"'),
 ])
-const world = new World(canvas, skater.scene)
+const comicKey = 'kickflip-gridlock-comic'
+let savedComic = false
+try {
+  savedComic = localStorage.getItem(comicKey) === 'on'
+} catch {
+  /* Storage is optional. */
+}
+const world = new World(canvas, skater.scene, savedComic)
+const impact = impactBursts(el('impact'))
+function comicState() {
+  el('comic').setAttribute('aria-pressed', String(world.comic))
+  app.classList.toggle('comic', world.comic)
+}
+comicState()
 const editor = customise(world, haptics, () => {
   editing = false
   show()
@@ -119,6 +133,7 @@ function show() {
   el('edit-skater').setAttribute('aria-expanded', String(editing))
   el('home').hidden = editing || choosing || help || mode !== 'title'
   el('panel').hidden = !overlay
+  el('impact').hidden = true
   el('rewind').hidden = !r.canRewind
   el('pause').hidden = mode !== 'ride'
   el('expand').hidden = !document.fullscreenEnabled
@@ -127,6 +142,7 @@ function show() {
       lost = mode === 'crash',
       won = mode === 'finish'
     el('heading').textContent = help ? 'How to play' : paused ? 'Paused' : lost ? 'Wipeout!' : 'Hill cleared!'
+    if (lost && world.comic && world.reduce.matches) impact.still(el('heading'))
     el('reason').textContent = help
       ? ''
       : lost
@@ -220,6 +236,15 @@ function control(id: string, action: () => void) {
   node.addEventListener('click', action)
 }
 control('start', () => start())
+control('comic', () => {
+  world.buildCourse(!world.comic)
+  comicState()
+  try {
+    localStorage.setItem(comicKey, world.comic ? 'on' : 'off')
+  } catch {
+    /* Keep the selection for this session. */
+  }
+})
 control('edit-skater', () => {
   editing = true
   show()
@@ -536,6 +561,7 @@ function frame(now: number) {
   }
   if (editing) editor.draw(dt)
   else world.draw(r, now / 1000)
+  if (world.comic && (r.falling || r.mode === 'rewind')) impact.draw(r, world.reduce.matches)
   requestAnimationFrame(frame)
 }
 soundState()

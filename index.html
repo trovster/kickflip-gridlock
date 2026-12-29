@@ -106,6 +106,7 @@
       <div id="splash"><img src="%BASE_URL%assets/ui/logo.webp" alt="Kickflip Gridlock"></div>
       <canvas id="world" aria-label="Skate downhill through London"></canvas>
       <div class="shade"></div>
+      <div id="impact" hidden aria-hidden="true"></div>
       <main id="home">
         <h1><img src="%BASE_URL%assets/ui/logo.webp" alt="Kickflip Gridlock"></h1>
         <div class="menu">
@@ -206,6 +207,10 @@
         </div>
       </section>
       <nav>
+        <button id="comic" aria-label="Comic book mode" aria-pressed="false">
+          <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M2 19 9 15 4 5 14 10 20 1 21 11 31 8 24 17 31 22 21 22 20 31 14 23 5 28 9 20Z" fill="currentColor" stroke="none"/></svg>
+          <span>Comic book</span><i aria-hidden="true"></i>
+        </button>
         <button id="sound" class="circle" aria-label="Mute" aria-pressed="true">
           <svg viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3Z" fill="currentColor"/><path class="on" d="M16 8q4 4 0 8m3-11q7 7 0 14"/><path class="off" d="m16 9 6 6m0-6-6 6"/></svg>
         </button>

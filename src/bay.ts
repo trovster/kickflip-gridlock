@@ -38,7 +38,7 @@ function clouds(g: CanvasRenderingContext2D, rand: () => number) {
 
 // A suspension span seen obliquely through the sea mist. The far shore
 // recedes to the left and the nearer tower clears the roofs to the right.
-function bridge(g: CanvasRenderingContext2D) {
+function bridge(g: CanvasRenderingContext2D, comic: boolean) {
   function line(x: number, y: number, a: number, b: number, color: string, width: number) {
     g.beginPath()
     g.moveTo(x, y)
@@ -61,8 +61,8 @@ function bridge(g: CanvasRenderingContext2D) {
     g.beginPath()
     g.moveTo(x1, y1)
     g.quadraticCurveTo((x1 + x2) / 2, (y1 + y2) / 2 + 2 * sag, x2, y2)
-    g.strokeStyle = '#94766f99'
-    g.lineWidth = 2
+    g.strokeStyle = comic ? '#b5412c' : '#94766f99'
+    g.lineWidth = comic ? 3 : 2
     g.stroke()
   }
   for (const [x, height, size] of [
@@ -74,17 +74,17 @@ function bridge(g: CanvasRenderingContext2D) {
     g.scale(size, size)
     for (const side of [-1, 1]) {
       const a = side * 9
-      g.fillStyle = '#754f49'
+      g.fillStyle = comic ? '#d0492b' : '#754f49'
       g.fillRect(a - 3, -3, 6, 240)
-      g.fillStyle = '#b4806d'
+      g.fillStyle = comic ? '#ff7840' : '#b4806d'
       g.fillRect(a - 3, 0, 1.6, 237)
-      g.fillStyle = '#573e40'
+      g.fillStyle = comic ? '#983334' : '#573e40'
       g.fillRect(a + 1, -2, 2.4, 238)
       g.fillRect(a - 3, -4, 6, 3)
       g.fillRect(a - 4, 118, 8, 120)
     }
     for (const y of [0, 24, 61, 103, 149, 200]) {
-      g.fillStyle = '#674440'
+      g.fillStyle = comic ? '#af3928' : '#674440'
       g.fillRect(-7, y, 14, 5.5)
       g.fillStyle = '#a46e5c'
       g.fillRect(-7, y, 14, 1.5)
@@ -147,21 +147,22 @@ function coast(g: CanvasRenderingContext2D, rand: () => number) {
     }
 }
 
-export function bay() {
+export function bay(comic = false) {
   const rand = random(12)
   const c = climates[course.id],
     sf = course.id === 'sf'
   const map = paint(4096, 1536, (g) => {
     g.translate(2048, 768)
     const sky = g.createLinearGradient(0, -768, 0, 120)
-    sky.addColorStop(0, c.sky[0])
-    sky.addColorStop(0.59, c.sky[1])
-    sky.addColorStop(0.92, c.sky[2])
-    sky.addColorStop(1, c.sky[3])
+    const colors = sf && comic ? ['#1274b9', '#57b8db', '#ffe2ac', '#ffbb7d'] : c.sky
+    sky.addColorStop(0, colors[0])
+    sky.addColorStop(0.59, colors[1])
+    sky.addColorStop(0.92, colors[2])
+    sky.addColorStop(1, colors[3])
     g.fillStyle = sky
     g.fillRect(-2048, -768, 4096, 1536)
     g.globalAlpha = course.id === 'tokyo' || course.id === 'shanghai' ? 0.13 : sf ? 1 : 0.57
-    clouds(g, rand)
+    if (!comic) clouds(g, rand)
     g.globalAlpha = Math.min(c.glow, 1)
     g.save()
     if (c.direction[0] > 0) g.scale(-1, 1)
@@ -171,7 +172,21 @@ export function bay() {
     glow.addColorStop(0.48, '#fff7f19c')
     glow.addColorStop(1, '#fff8ef00')
     g.fillStyle = glow
-    g.fillRect(-930, -768, 1352, 1200)
+    if (comic && sf) {
+      g.fillStyle = '#fff5cd'
+      g.beginPath()
+      g.arc(-63, -14, 36, 0, Math.PI * 2)
+      g.fill()
+      g.strokeStyle = '#283152b0'
+      g.lineWidth = 3
+      for (const [x, y] of [[-86, -167], [-49, -114], [3, -139], [48, -176]]) {
+        g.beginPath()
+        g.moveTo(x - 8, y)
+        g.lineTo(x, y + 5)
+        g.lineTo(x + 8, y)
+        g.stroke()
+      }
+    } else g.fillRect(-930, -768, 1352, 1200)
 
     g.restore()
     g.globalAlpha = 1
@@ -198,7 +213,7 @@ export function bay() {
       g.fillStyle = Math.abs(x + 235) < rand() * 180 ? '#fffcecac' : rand() > 0.54 ? '#f9f5e94c' : '#52667a43'
       g.fillRect(x, 156 + y, rand() * (14 + y * 0.11), 0.5 + rand() * y * 0.018)
     }
-    if (sf) bridge(g)
+    if (sf) bridge(g, comic)
     else {
       g.save()
       if (course.id === 'rio' || course.id === 'cape') g.scale(1, course.id === 'rio' ? 0.49 : 0.6)
@@ -214,6 +229,7 @@ export function bay() {
       g.restore()
     }
     g.globalAlpha = sf ? 1 : course.id === 'london' ? 0.62 : course.id === 'tokyo' ? 0.07 : 0.27
+    if (comic) g.globalAlpha *= 0.28
     const mist = g.createLinearGradient(0, -84, 0, 284)
     mist.addColorStop(0, '#eeeeef00')
     mist.addColorStop(0.46, '#fff7f39e')

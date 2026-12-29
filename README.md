@@ -21,6 +21,10 @@ Start in London or choose another city on the home screen, then select **Drop in
 
 The routes are fictional downhill courses inspired by each city. Open a particular level with `?course=london`, `paris`, `sf`, `rio`, `sydney`, `tokyo`, `cape` or `shanghai`.
 
+## Comic book mode
+
+Switch on **Comic book** beside the sound button on the home screen for brighter colours, low-poly scenery and sharp shadows. **Bang!** marks a collision and **Crash!** appears when the skater hits the road. With reduced motion enabled, the wipeout screen shows a static illustration. The game remembers your choice on this device across all eight cities.
+
 ## Edit skater
 
 Select **Edit skater** on the home screen. Drag the preview or use the left and right arrows to rotate the skater. Choose a T-shirt and bottoms. Select **Helmet** or **Deck** to move in for a closer look while the skater holds the board. Select **Full skater** for the whole outfit. **Save** keeps the look across cities and on this device. **Reset** restores the Cobalt helmet, plain white T-shirt, denim jeans and Screaming Hand deck. Close with × or Escape to discard changes.

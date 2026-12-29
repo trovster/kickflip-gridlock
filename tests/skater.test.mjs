@@ -22,8 +22,8 @@ globalThis.document = {
 }
 const {
   server,
-  result: [{ Skater }, { vehicle }, { selectCourse: selectModelCourse }, { Studio }],
-} = await modules(['skater', 'vehicles', 'run', 'studio'])
+  result: [{ Skater }, { vehicle }, { selectCourse: selectModelCourse }, { Studio }, { atmosphere }, { impactBursts }],
+} = await modules(['skater', 'vehicles', 'run', 'studio', 'atmosphere', 'impact'])
 selectModelCourse(courseById('sf'))
 after(() => {
   delete globalThis.document
@@ -337,6 +337,55 @@ test('switching to nearby vehicle detail keeps the tyres grounded and the silhou
     assert.ok(far.min.distanceTo(near.min) < 0.08 && far.max.distanceTo(near.max) < 0.08, name)
   }
 })
+test('comic mode reduces traffic geometry and restores the same rider when switched off', () => {
+  const rider = new Skater(clone(scene))
+  const detailed = vehicle('coupe', 1, true)
+  const comic = vehicle('coupe', 1, true, true)
+  assert.ok(comic.geometry.index.count < detailed.geometry.index.count)
+  const bounds = new Box3().setFromObject(detailed)
+  const simple = new Box3().setFromObject(comic)
+  assert.ok(bounds.min.distanceTo(simple.min) < 0.08 && bounds.max.distanceTo(simple.max) < 0.08)
+  const street = new Scene()
+  street.add(rider.root, comic)
+  const tee = rider.rig.model.getObjectByName('Tee').material
+  const normalMap = tee.normalMap
+  for (const enabled of [false, true, false]) {
+    atmosphere(street, false, null, null, enabled)
+    assert.equal(tee.flatShading, enabled)
+    assert.equal(comic.material.flatShading, enabled)
+    assert.equal(tee.normalMap, normalMap)
+  }
+})
+
+test('comic bursts follow the collision and landing in both directions', t => {
+  globalThis.Image = class {}
+  t.after(() => { delete globalThis.Image })
+  const layer = {
+    style: { setProperty() {} },
+    append(...images) { this.images = images },
+  }
+  const impact = impactBursts(layer)
+  const r = new Run()
+  r.mode = 'crash'
+  const visible = (time, reduce = false) => {
+    r.fallTime = time
+    impact.draw(r, reduce)
+    return layer.hidden ? [] : layer.images.filter(image => !image.hidden).map(image => image.alt)
+  }
+  assert.deepEqual(visible(0.2), ['Bang!'])
+  assert.deepEqual(visible(r.groundImpact + 0.2), ['Crash!'])
+  assert.deepEqual(visible(fallDuration), [])
+  r.mode = 'rewind'
+  assert.deepEqual(visible(r.groundImpact + 0.2), ['Crash!'])
+  assert.deepEqual(visible(0.2), ['Bang!'])
+  assert.deepEqual(visible(0), [])
+  r.mode = 'crash'
+  r.cause = 'balance'
+  assert.deepEqual(visible(0.2), [])
+  assert.deepEqual(visible(r.groundImpact + 0.2), ['Crash!'])
+  assert.deepEqual(visible(r.groundImpact + 0.2, true), [])
+})
+
 test('the deck flips underneath lifted shoes and returns to the stance', () => {
   const r = new Run()
   r.reset()

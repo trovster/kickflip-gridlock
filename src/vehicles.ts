@@ -3,7 +3,7 @@ import { Batch, pi, type Point } from './geometry'
 import { course, mix, random, type Kind } from './run'
 
 const enamels = [0xddd9d1, 0x813d38, 0x4d6277, 0x302e33, 0xbda574, 0xc8b79e, 0x435d56, 0x916149, 0x5f3840, 0x9c9c99]
-const comicPaint = [0xfff4cf, 0xf54136, 0x308bd2, 0x344375, 0xffb213, 0xff7828, 0x24b59f, 0xffb816, 0xbc3157, 0x59bace]
+const comicPaint = [0xfff4cf, 0xe75040, 0x308bd2, 0x344375, 0xffb213, 0xff7828, 0x24b59f, 0xffb816, 0xbc3157, 0x59bace]
 const rubber = 0x1b1a1c,
   seal = 0x282527,
   glass = 0x15171c,
@@ -219,7 +219,8 @@ function shape(kind: Kind, paint: number, comic: boolean) {
       : id === 'tokyo' || id === 'london' || id === 'paris'
         ? [0xebece8, 0x852831, 0x254265, 0x1d2023, 0xd0c9ba, 0x233531, 0x364857, 0x8a867e, 0x262631, 0xc9cdcf]
         : enamels
-  const c = cab ? taxi[id] : comic ? comicPaint[paint] : delivery || (van && (id === 'cape' || id === 'rio')) ? 0xe1ded4 : color[paint]
+  const enamel = delivery || (van && (id === 'cape' || id === 'rio')) ? 0xe1ded4 : color[paint]
+  const c = cab ? taxi[id] : comic ? comicPaint[(paint + (coupe ? 3 : 0)) % comicPaint.length] : enamel
   const a = van ? 0.987 : compact && id === 'tokyo' ? 0.841 : coupe ? 0.918 : 0.895
   const l = van ? 2.39 : compact ? 1.96 : 2.11
   const r = van ? 0.366 : 0.327

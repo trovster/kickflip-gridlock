@@ -296,7 +296,7 @@ function streetBlock(start: number, end: number, index: number, facade: T.MeshLa
         for (let j = -2; j <= 2; j++) b.ball(j % 2 ? 0x436545 : 0x606e36, x, h + 0.68, j * 0.83 - s, 1.18, 0.52, 0.79)
         if (k % 2 === 0) {
           if (id === 'cape' || id === 'sydney' || id === 'rio') palms.add(b, side, s, 6.4 + 2 * r(), r, comic)
-          else if (id !== 'tokyo') trees.add(b, side, s, r)
+          else if (id !== 'tokyo') trees.add(b, side, s, r, comic)
           else furniture(b, side, s, halos)
         }
         if (k % 2 === 1 && id !== 'rio') furniture(b, side, s, halos)

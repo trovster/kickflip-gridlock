@@ -18,7 +18,7 @@ function picture(key: keyof Gear, id: string) {
     const shape = short ? 'M11 3H37L42 32H26L24 17L22 32H6Z' : 'M11 2H37L40 46H27L24 16L21 46H8Z'
     return `<svg viewBox="0 0 48 48"><path fill="${color}" stroke="#fff7" d="${shape}"/><path stroke="#ffffff80" d="M12 7H36M12 14l6-6m18 6-6-6M24 8v4"/></svg><span>${label}</span>`
   }
-  const src = key === 'helmet' ? helmetIcon(id as Gear['helmet']) : deckPrint(id as Gear['deck'])
+  const src = key === 'helmet' ? helmetIcon(id as Gear['helmet']) : deckPrint(id as Gear['deck'], true)
   return `<img alt="" src="${src}">`
 }
 

@@ -24,6 +24,18 @@ export function span(m: T.Object3D, a: T.Vector3, b: T.Vector3) {
   m.quaternion.setFromUnitVectors(up, v.normalize())
 }
 
+// Bend a pair of limbs towards a guide, keeping the hand or foot planted.
+export function bend(a: T.Vector3, b: T.Vector3, guide: T.Vector3, length: number) {
+  const axis = b.clone().sub(a)
+  const half = axis.length() * 0.5
+  axis.normalize()
+  guide.addScaledVector(axis, -guide.dot(axis)).normalize()
+  return a
+    .clone()
+    .lerp(b, 0.5)
+    .addScaledVector(guide, Math.sqrt(Math.max(0, length * length - half * half)))
+}
+
 // Bake the immobile pieces of each city block (or vehicle) into a single indexed mesh.
 export class Batch {
   p: number[] = []

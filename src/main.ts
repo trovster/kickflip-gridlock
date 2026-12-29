@@ -2,7 +2,21 @@ import '@fontsource/anton/latin-400.css'
 import '@fontsource/barlow-condensed/latin-700.css'
 import './style.css'
 import { courses, courseById, bestKey, type Course } from './courses'
-import { course, selectCourse, ramp, Run, extraSpeed, fallDuration, finish, junctions, moves, tips, truck } from './run'
+import {
+  course,
+  selectCourse,
+  ramp,
+  Run,
+  extraSpeed,
+  fallDuration,
+  finish,
+  junctions,
+  moves,
+  tips,
+  truck,
+  balanceLimit,
+} from './run'
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { World } from './world'
 import { Haptics } from './Haptics'
 import { Sound } from './sound'
@@ -48,8 +62,12 @@ addEventListener('touchstart', useTouch, { once: true, passive: true })
 for (const event of ['gesturestart', 'gesturechange', 'contextmenu'])
   addEventListener(event, (e) => e.preventDefault(), { passive: false })
 
-await Promise.all([document.fonts.load('400 90px Anton'), document.fonts.load('700 60px "Barlow Condensed"')])
-const world = new World(canvas)
+const [skater] = await Promise.all([
+  new GLTFLoader().loadAsync('./assets/skater.glb'),
+  document.fonts.load('400 90px Anton'),
+  document.fonts.load('700 60px "Barlow Condensed"'),
+])
+const world = new World(canvas, skater.scene)
 const editor = customise(world, haptics, () => {
   editing = false
   show()
@@ -77,9 +95,13 @@ function release() {
   presses.clear()
   for (const button of thumbs) button.classList.remove('held')
 }
-function jump() {
-  if (r.inAir) r.trick(steer())
-  else r.jump()
+function press(input: string) {
+  if (input === 'forward' || input === 'duck') r.vertical(input === 'duck')
+  if (input === 'jump') {
+    if (r.inAir) r.trick(steer())
+    else if (down('duck')) r.startHandstand()
+    else r.jump()
+  }
 }
 function show() {
   release()
@@ -229,7 +251,7 @@ for (const button of thumbs) {
     button.setPointerCapture(e.pointerId)
     button.classList.add('held')
     presses.set(e.pointerId, input)
-    if (input === 'jump') jump()
+    press(input)
   })
   const up = (e: PointerEvent) => {
     presses.delete(e.pointerId)
@@ -278,8 +300,11 @@ addEventListener('keydown', (e) => {
   e.preventDefault()
   if (e.repeat) return
   if (r.mode === 'ride') {
-    if (mapping[k]) held.add(mapping[k])
-    if (k === 'Space') jump()
+    if (mapping[k]) {
+      held.add(mapping[k])
+      press(mapping[k])
+    }
+    if (k === 'Space') press('jump')
     if (k === 'KeyX') r.trick(steer())
     if (k === 'KeyP' || k === 'Escape') pause()
   } else if (r.falling && (k === 'Enter' || k === 'Space')) {
@@ -387,16 +412,21 @@ const route = el('route').querySelector('i')!,
   speedBar = document.querySelector<HTMLElement>('.speed i')!
 function cue() {
   if (r.dropping) return ''
+  if (r.handstand) {
+    const left = Math.max(0, balanceLimit - r.balance)
+    return (left <= 1 ? 'Balance!' : 'Handstand') + '  ·  ' + left.toFixed(1) + 's  ·  ' + (touch ? 'Tap Down' : 'Press ↓')
+  }
   if (r.slow) return moves[r.move] + '  ×' + r.combo + '  ·  Slow-mo'
   if (r.s > truck - 53 && r.s < truck + 2)
     return r.s < truck - 25 ? 'Semi ahead  ·  Stay central' : touch ? 'Hold duck!' : 'Hold ↓ to duck!'
+  if (r.onRamp || (r.big && r.duration - r.air >= 0.58))
+    return touch ? '▲ Christ Air  ·  Flip → Backflip' : '↑ Christ Air  ·  ↓ Backflip'
   if (r.inAir && r.duration - r.air >= 0.4) {
     const spin = r.spinDirection ? '360° spin' : 'Steer to spin'
     return spin + (touch ? '  ·  Tap Trick' : '  ·  X to flip')
   }
   if (r.timer > 0) return r.notice
   if (r.s > ramp.lip - 60 && r.s < ramp.lip && !r.inAir) {
-    if (r.onRamp) return 'Get ready to flip!'
     if (Math.abs(r.x - ramp.x) < ramp.width * 0.38) return 'Ramp ahead  ·  Hold your line'
     return r.x > ramp.x ? '←  Aim for the ramp' : 'Aim for the ramp  →'
   }
@@ -416,6 +446,9 @@ function updateHUD() {
   route.style.transform = 'scaleX(' + r.s / finish + ')'
   const label = r.inAir ? 'Trick' : 'Jump'
   if (el('jump').firstChild!.textContent !== label) el('jump').firstChild!.textContent = label
+  const downLabel = r.handstand ? 'Down' : r.onRamp || r.big ? 'Flip' : 'Duck'
+  if (el('duck').textContent !== downLabel) el('duck').textContent = downLabel
+  el('cue').classList.toggle('warning', r.handstand && r.balance >= balanceLimit - 1)
   const message = cue()
   if (el('cue').textContent !== message) el('cue').textContent = message
   app.dataset.slow = String(r.slow)

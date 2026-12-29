@@ -1,10 +1,10 @@
 import { helmets, type Gear } from './gear'
 
-function svg(w: number, h: number, content: string) {
+function svg(w: number, h: number, content: string, scale = 1) {
   return (
     'data:image/svg+xml;charset=utf-8,' +
     encodeURIComponent(
-      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}">${content}</svg>`,
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w * scale}" height="${h * scale}">${content}</svg>`,
     )
   )
 }
@@ -79,8 +79,9 @@ const designs: Record<Gear['deck'], string> = {
     </g>`,
 }
 
-export function deckPrint(id: Gear['deck']) {
-  return svg(240, 1000, designs[id])
+export function deckPrint(id: Gear['deck'], thumbnail = false) {
+  // A thumbnail must never share its cached SVG viewport with the WebGL print.
+  return svg(240, 1000, designs[id], thumbnail ? 0.4 : 1)
 }
 
 function decal(id: Gear['helmet']) {
@@ -119,18 +120,19 @@ export function helmetPrint(id: Gear['helmet']) {
   )
 }
 export function helmetIcon(id: Gear['helmet']) {
-  const shape = 'M12 50C14 -10 105 -8 105 55Q105 90 83 92H57L52 66Q48 50 29 50Z'
+  const shape = 'M6 51C5 22 28 6 57 6C91 6 107 33 102 70L97 80L90 73Q83 66 72 67L59 69Q36 51 6 51Z'
   return svg(
     220,
     200,
     `<g transform="scale(2)">
     <clipPath id="lid"><path d="${shape}"/></clipPath>
+    <path d="M33 49L42 77L78 61M42 77Q45 98 63 88L86 68" stroke="#23242a" stroke-width="4" stroke-linejoin="round" fill="none"/>
     <path fill="${helmets[id][1]}" d="${shape}"/>
-    <g clip-path="url(#lid)"><g transform="translate(-22 -6) scale(.59 .98)">${decal(id)}</g></g>
+    <g clip-path="url(#lid)"><g transform="translate(-4 -1) scale(.55 .7)">${decal(id)}</g></g>
     ${id === 'blue' ? '<path d="M27 22Q39 14 53 12" stroke="white" stroke-width="6" fill="none"/>' : ''}
-    <path d="${shape}" fill="none" stroke="#10151d" stroke-width="4"/>
-    <path d="M30 22Q60-5 91 27" stroke="#fff" stroke-opacity=".58" stroke-width="3" fill="none"/>
-    <circle cx="63" cy="63" r="3" fill="#262333"/>
+    <path d="${shape}" fill="none" stroke="#15171e" stroke-width="3"/>
+    <path d="M28 19Q61-3 89 25" stroke="white" stroke-opacity=".4" stroke-width="3" fill="none"/>
+    <g fill="#1d2025"><ellipse cx="14" cy="37" rx="3" ry="4.8" transform="rotate(25 14 37)"/><circle cx="28" cy="36" r="4"/><ellipse cx="65" cy="13" rx="5" ry="2.2"/></g>
   </g>`,
   )
 }

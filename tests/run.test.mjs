@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   Run, selectCourse, collision, traffic, position, doorAngle, escapeLines, lineRadius, junctions, truck, ramp, finish, road,
-  extraSpeed, fallDuration, wheelsDown, dropDuration,
+  extraSpeed, fallDuration, wheelsDown, dropDuration, balanceLimit, christAir, backflip,
 } from '../src/run.ts'
 import { courseById } from '../src/courses.ts'
 
@@ -110,6 +110,83 @@ test('aerial turns follow steering, finish after release and work alongside a fl
     assert.equal(r.spinYaw, 0)
     assert.equal(r.tricks, 1)
   }
+})
+test('spinning cannot steer an ollie or a ramp jump into another lane', () => {
+  for (const big of [false, true]) {
+    const r = big ? ride(ramp.lip, ramp.x) : ride(0, 0)
+    r.vx = 4
+    r.jump(big)
+    const lane = r.x
+    for (let i = 0; r.inAir && i < 300; i++) {
+      r.step(dt, i < 100 ? -1 : 1, false)
+      assert.equal(r.x, lane)
+      assert.equal(r.vx, 0)
+    }
+    assert.equal(r.inAir, false)
+    r.step(dt, 1, false)
+    assert.ok(r.x > lane)
+  }
+})
+
+test('ramp presses work on the incline and in flight, scoring once on landing', () => {
+  for (const down of [false, true]) {
+    const r = ride(ramp.lip - 3, ramp.x)
+    r.step(dt, 0, false)
+    if (down) r.vertical(true)
+    for (let i = 0; i < 40 && !r.big; i++) r.step(dt, 0, down)
+    assert.ok(r.big)
+    if (!down) r.vertical(false)
+    assert.equal(r.move, down ? backflip : christAir)
+    assert.equal(r.combo, 1)
+    assert.ok(r.slow)
+    for (let i = 0; i < 600 && r.inAir; i++) {
+      assert.equal(r.points, 0)
+      r.step(dt, 0, false)
+    }
+    assert.equal(r.tricks, 1)
+    assert.equal(r.points, 1500 + 500 * r.jumpedCars)
+    assert.equal(r.mode, 'ride')
+  }
+  const r = ride()
+  r.jump()
+  r.vertical(false)
+  r.vertical(true)
+  assert.equal(r.combo, 0)
+})
+
+test('a handstand stays up after release until the second Down press, then dismounts once', () => {
+  const r = ride(0, 0)
+  for (let i = 0; i < 40; i++) r.step(dt, 0, true)
+  r.startHandstand()
+  for (let i = 0; i < 145; i++) r.step(dt, 0, i < 90)
+  assert.equal(r.invert, 1)
+  assert.ok(r.handstand && r.duck < 0.01)
+  assert.equal(r.points, 0)
+  r.vertical(true)
+  for (let i = 0; i < 65; i++) r.step(dt, 0, true)
+  assert.equal(r.invert, 0)
+  assert.ok(!r.handstand && r.duck < 0.01)
+  assert.equal(r.tricks, 1)
+  assert.equal(r.points, 500)
+})
+
+test('pausing freezes balance, holding too long bails and retry clears it', () => {
+  const r = ride(0, 0)
+  r.startHandstand()
+  for (let i = 0; i < 120; i++) r.step(dt, 0, false)
+  const before = r.balance
+  r.mode = 'paused'
+  r.step(5, 0, false)
+  assert.equal(r.balance, before)
+  r.mode = 'ride'
+  for (let i = 0; i < 300; i++) r.step(dt, 0, false)
+  assert.equal(r.mode, 'crash')
+  assert.equal(r.cause, 'balance')
+  assert.ok(r.falling && r.balance >= balanceLimit)
+  assert.equal(r.crashes, 1)
+  assert.equal(r.points, 0)
+  r.reset(true)
+  assert.ok(!r.handstand && !r.invert && !r.balance)
 })
 test('a collision plays out once with distance and points frozen until retry', () => {
   const r = ride(51)

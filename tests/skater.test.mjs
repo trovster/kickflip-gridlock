@@ -1,8 +1,12 @@
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { Box3, Vector3, Matrix4, Scene } from 'three'
+import { readFileSync } from 'node:fs'
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { clone } from 'three/addons/utils/SkeletonUtils.js'
 import { modules } from './harness.mjs'
-import { Run, selectCourse, traffic, truck, wheelsDown, dropDuration } from '../src/run.ts'
+import { Run, selectCourse, traffic, truck, wheelsDown, dropDuration, ramp } from '../src/run.ts'
+import { defaults, tees } from '../src/gear.ts'
 import { courseById } from '../src/courses.ts'
 
 selectCourse(courseById('sf'))
@@ -23,13 +27,20 @@ const {
 selectModelCourse(courseById('sf'))
 after(() => {
   delete globalThis.document
+  delete globalThis.self
+  delete globalThis.createImageBitmap
   return server.close()
 })
-const skater = new Skater()
+// Decode the shipped geometry and weights, stubbing only image decoding.
+globalThis.self = globalThis
+globalThis.createImageBitmap = async () => ({ width: 1, height: 1 })
+const bytes = readFileSync(new URL('../public/assets/skater.glb', import.meta.url))
+const { scene } = await new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer, '')
+const skater = new Skater(clone(scene))
 test('studio camera orbits and zooms while the rider stays in place holding the deck', t => {
   globalThis.ResizeObserver = class { observe() {} }
   t.after(() => { delete globalThis.ResizeObserver })
-  const rider = new Skater()
+  const rider = new Skater(clone(scene))
   let camera
   const renderer = {
     domElement: { clientWidth: 1200, clientHeight: 700 },
@@ -71,7 +82,7 @@ test('studio camera orbits and zooms while the rider stays in place holding the 
 })
 
 test('the deck leaves the hand, lands wheels first and meets both shoes without crossing the street surface', () => {
-  const model = new Skater()
+  const model = new Skater(clone(scene))
   const r = new Run()
   function gripDistance() {
     const hand = model.limbs[0].fore.localToWorld(new Vector3(0, 1, 0))
@@ -103,20 +114,138 @@ test('the deck leaves the hand, lands wheels first and meets both shoes without 
     }
   }
   assert.equal(r.dropTime, dropDuration)
-  assert.equal(model.shirt.morphTargetInfluences[2], 0)
+  assert.ok(model.rig.tee.morphTargetInfluences[0] > 0)
 })
 test('changing clothes preserves the preview stance and the skater returns to riding', () => {
-  const model = new Skater()
+  const model = new Skater(clone(scene))
   const gear = { tee: 'red', legs: 'shorts', helmet: 'green', deck: 'girl' }
   model.dress(gear)
   model.stand()
+  const { tee, shorts, jeans, calves } = model.rig
+  assert.ok(shorts.visible && calves.visible && !jeans.visible)
+  const shirt = tee.material.color.clone()
+  const wrist = tee.skeleton.getBoneByName('hand_l')
+  const grip = wrist.position.clone()
   model.dress({ ...gear, tee: 'blue', legs: 'chinos' })
-  assert.equal(model.shirt.morphTargetInfluences[2], 1)
+  assert.ok(!shorts.visible && !calves.visible && jeans.visible)
+  assert.ok(!shirt.equals(tee.material.color))
+  assert.ok(wrist.position.equals(grip))
+  assert.ok(tee.morphTargetInfluences.every(v => v === 0))
   const r = new Run()
   r.reset()
   model.pose(r, 0)
-  assert.equal(model.shirt.morphTargetInfluences[2], 0)
+  assert.ok(wrist.position.distanceTo(grip) > 0.1)
   assert.equal(model.contact.visible, true)
+})
+
+test('all T-shirt colours are plain and retain the knitted folds', () => {
+  const rider = new Skater(clone(scene))
+  const fabric = rider.rig.tee.material
+  const colours = new Set()
+  for (const tee of Object.keys(tees)) {
+    rider.dress({ ...defaults, tee })
+    assert.equal(fabric.map, null)
+    assert.ok(fabric.normalMap)
+    colours.add(fabric.color.getHex())
+  }
+  assert.equal(colours.size, Object.keys(tees).length)
+})
+
+test('the fitted helmet follows the head and keeps its straps when the design changes', () => {
+  const rider = new Skater(clone(scene))
+  const shell = rider.head.getObjectByName('HelmetShell')
+  const straps = rider.head.getObjectByName('HelmetStraps')
+  const trim = rider.head.getObjectByName('HelmetTrim')
+  const { uv, uv1, position } = shell.geometry.attributes
+  assert.equal(uv1.count, position.count)
+  assert.equal(uv.count, position.count)
+  assert.ok(shell.material.normalMap)
+  rider.dress(defaults)
+  rider.stand()
+  const webbing = straps.material.color.clone()
+  rider.dress({ ...defaults, helmet: 'green' })
+  assert.ok(webbing.equals(straps.material.color))
+  assert.equal(shell.material.normalMap.channel, 0)
+
+  const r = new Run()
+  r.reset()
+  r.duck = 1
+  rider.pose(r, 0)
+  rider.root.updateMatrixWorld()
+  for (const part of [shell, straps, trim]) assert.ok(part.matrixWorld.equals(rider.head.matrixWorld))
+})
+
+test('the same skin bends the shirt, legs and shoes across all four bottoms', () => {
+  const model = new Skater(clone(scene))
+  const { tee, jeans, shorts, calves } = model.rig
+  const bones = tee.skeleton.bones
+  const shoes = model.rig.model.getObjectByName('Shoes')
+  assert.ok(bones.length === 54 && bones.some(b => b.name === 'thumb_03_l'))
+  for (const garment of [jeans, shorts, calves, shoes]) {
+    assert.ok(garment.skeleton.bones.every((b, i) => b === bones[i]))
+  }
+  const r = new Run()
+  r.reset()
+  for (const legs of ['jeans', 'chinos', 'shorts', 'denim']) {
+    model.dress({ tee: 'mint', legs, helmet: 'blue', deck: 'girl' })
+    const short = legs === 'denim' || legs === 'shorts'
+    assert.equal(shorts.visible, short)
+    assert.equal(calves.visible, short)
+    assert.equal(jeans.visible, !short)
+    const pants = short ? shorts : jeans
+    model.stand()
+    model.root.updateMatrixWorld()
+    const shirt = new Box3().setFromObject(tee, true)
+    const trousers = new Box3().setFromObject(pants, true)
+    assert.ok(trousers.max.y > shirt.min.y + 0.05)
+    assert.ok(Math.abs(new Box3().setFromObject(shoes, true).min.y) < 0.01)
+    if (short) {
+      const shins = new Box3().setFromObject(calves, true)
+      assert.ok(shins.max.y > trousers.min.y && shins.min.y < 0.2)
+    }
+    model.pose(r, 0)
+    model.root.updateMatrixWorld()
+    assert.ok(new Box3().setFromObject(tee, true).max.y < shirt.max.y - 0.04)
+  }
+})
+
+test('wind lifts the hem and sleeves as speed increases, leaving the collar anchored', () => {
+  const model = new Skater(clone(scene))
+  const { tee } = model.rig
+  const { position } = tee.geometry.attributes
+  const r = new Run()
+  r.reset()
+  function displacement() {
+    model.pose(r, r.clock)
+    model.root.updateMatrixWorld()
+    const windy = Array.from({ length: position.count }, (_, i) => tee.getVertexPosition(i, new Vector3()))
+    model.pose(r, r.clock, true)
+    model.root.updateMatrixWorld()
+    assert.ok(tee.morphTargetInfluences.every(v => v === 0))
+    let hem = 0, sleeve = 0
+    for (let i = 0; i < position.count; i++) {
+      const distance = windy[i].distanceTo(tee.getVertexPosition(i, new Vector3()))
+      if (position.getY(i) < 0.13) hem = Math.max(hem, distance)
+      if (Math.abs(position.getX(i)) > 0.28) sleeve = Math.max(sleeve, distance)
+      if (position.getY(i) > 0.63 && Math.abs(position.getX(i)) < 0.12) assert.ok(distance < 1e-6)
+    }
+    return { hem, sleeve }
+  }
+  const slow = displacement()
+  r.s = 480
+  r.push = 1
+  const fast = displacement()
+  assert.ok(fast.hem > 2 * slow.hem && fast.hem > 0.025)
+  assert.ok(fast.sleeve > 2 * slow.sleeve)
+  model.pose(r, 0)
+  const wave = [...tee.morphTargetInfluences]
+  model.pose(r, 1)
+  assert.deepEqual(tee.morphTargetInfluences, wave, 'a paused simulation holds the fabric still')
+  r.s += 0.5
+  model.pose(r, 1)
+  assert.notDeepEqual(tee.morphTargetInfluences, wave)
+  model.stand()
+  assert.ok(tee.morphTargetInfluences.every(v => v === 0))
 })
 
 test('the deck print follows the rounded edges without folding across the centre', () => {
@@ -135,7 +264,7 @@ function pose(r) {
   assert.ok(box.min.toArray().concat(box.max.toArray()).every(Number.isFinite))
   return box
 }
-test('the rider clears the bottom of the trailer only when tucked', () => {
+test('a rider lying feet first clears the trailer with their back flat on the deck', () => {
   const { position } = vehicle('semi', 1, true).geometry.attributes
   let clearance = Infinity
   for (let i = 0; i < position.count; i++) {
@@ -147,8 +276,57 @@ test('the rider clears the bottom of the trailer only when tucked', () => {
   assert.ok(pose(r).max.y > clearance)
   for (let i = 0; i < 50; i++) r.step(1 / 120, 0, true)
   const tucked = pose(r)
+  assert.ok(Math.abs(skater.head.position.y - skater.shirt.position.y) < 0.12)
+  assert.ok(skater.limbs.every(limb => skater.head.position.z - limb.foot.position.z > 1.4))
   assert.ok(tucked.max.y < clearance)
   assert.ok(tucked.min.y > -0.025)
+})
+test('both palms plant over the trucks and the shoes lift above the inverted rider', () => {
+  const r = new Run()
+  r.reset()
+  r.startHandstand()
+  for (let i = 0; i < 120; i++) r.step(1 / 120, 0, false)
+  pose(r)
+  const skin = skater.rig.model.getObjectByName('Body')
+  const local = skater.deck.matrixWorld.clone().invert().multiply(skin.matrixWorld)
+  const { skinIndex } = skin.geometry.attributes
+  for (const { sign, foot } of skater.limbs) {
+    const hand = 'hand_' + (sign < 0 ? 'l' : 'r')
+    const palm = new Box3()
+    for (let i = 0; i < skinIndex.count; i++) {
+      if (skin.skeleton.bones[skinIndex.getX(i)].name === hand)
+        palm.expandByPoint(skin.getVertexPosition(i, new Vector3()).applyMatrix4(local))
+    }
+    assert.ok(Math.abs(palm.min.y) < 0.01)
+    assert.ok(palm.min.x < 0 && palm.max.x > 0)
+    assert.ok(Math.abs(palm.getCenter(new Vector3()).z - 0.236 * sign) < 0.04)
+    assert.ok(foot.position.y > skater.shirt.position.y + 0.7)
+  }
+  assert.ok(skater.head.position.y < skater.shirt.position.y)
+})
+
+test('a Christ Air holds the deck beside the skater and a backflip inverts the entire rig', () => {
+  for (const down of [false, true]) {
+    const r = new Run()
+    r.reset()
+    r.s = ramp.lip
+    r.x = ramp.x
+    r.jump(true)
+    r.vertical(down)
+    for (let i = 0; i < 145; i++) r.step(1 / 120, 0, false)
+    pose(r)
+    if (down) {
+      const up = new Vector3(0, 1, 0).applyQuaternion(skater.body.quaternion)
+      assert.ok(up.y < -0.99)
+      assert.ok(skater.deck.getWorldPosition(new Vector3()).y > skater.head.getWorldPosition(new Vector3()).y)
+    } else {
+      const wrists = skater.limbs.map(limb => new Vector3(0, 1, 0).applyMatrix4(limb.fore.matrix))
+      const grip = new Vector3(0, 0.03, 0.45).applyMatrix4(skater.deck.matrix)
+      assert.ok(wrists[0].distanceTo(grip) < 0.02)
+      assert.ok(wrists[0].distanceTo(wrists[1]) > 1.55)
+      assert.ok(skater.deck.position.x < -0.6)
+    }
+  }
 })
 test('switching to nearby vehicle detail keeps the tyres grounded and the silhouette aligned', () => {
   const models = new Map(traffic.map(car => [car.kind + car.paint, car]))
@@ -176,14 +354,12 @@ test('the deck flips underneath lifted shoes and returns to the stance', () => {
     const a = mesh.geometry.attributes.position,
       box = new Box3(),
       m = local.clone().multiply(mesh.matrixWorld)
-    for (let i = 0; i < a.count; i++) box.expandByPoint(new Vector3().fromBufferAttribute(a, i).applyMatrix4(m))
+    for (let i = 0; i < a.count; i++) box.expandByPoint(mesh.getVertexPosition(i, new Vector3()).applyMatrix4(m))
     return box
   }
   const deck = localBounds(skater.deck)
-  for (const leg of skater.limbs) {
-    const shoe = localBounds(leg.foot)
-    assert.ok(shoe.min.y > deck.max.y, [shoe.min.y, deck.max.y].join(' vs '))
-  }
+  const shoes = localBounds(skater.rig.model.getObjectByName('Shoes'))
+  assert.ok(shoes.min.y > deck.max.y, [shoes.min.y, deck.max.y].join(' vs '))
   for (let i = 0; i < 130; i++) r.step(1 / 120, 0, false)
   assert.equal(r.mode, 'ride')
   assert.equal(r.inAir, false)

@@ -33,7 +33,7 @@ export class World {
   renderer: T.WebGLRenderer
   scene = new T.Scene()
   camera = new T.PerspectiveCamera(54, 1, 0.075, 950)
-  rider = new Skater()
+  rider: Skater
   city = new T.Scene()
   backdrop!: ReturnType<typeof bay>
   cars!: StreetTraffic
@@ -46,7 +46,8 @@ export class World {
   shutter = new Shutter()
   streetPlane = new T.Vector2()
   factors = new T.Vector2()
-  constructor(canvas: HTMLCanvasElement) {
+  constructor(canvas: HTMLCanvasElement, model: T.Group) {
+    this.rider = new Skater(model)
     this.renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance' })
     this.renderer.shadowMap.enabled = true
     this.renderer.shadowMap.type = T.PCFShadowMap
@@ -135,7 +136,7 @@ export class World {
     const gradeAhead = (bottom - road(s + 48)) / 48
     this.streetPlane.set(bottom + gradeAhead * s, gradeAhead)
     rider.root.position.set(x, bottom, -s)
-    rider.pose(r, idle)
+    rider.pose(r, idle, this.reduce.matches)
     const seconds = title ? idle : r.clock + r.fallTime
     this.skyline.update(s, seconds)
     this.weather.update(s, bottom, this.reduce.matches ? 0 : seconds)
@@ -159,6 +160,11 @@ export class World {
     const low = smooth((s - truck + 31) / 13) * (1 - smooth((s - truck - 5) / 11)) * tuck
     const turn = r.vx / 7.1
     const air = Math.sin(r.progress * Math.PI)
+    // Reveal the hands and the length of the reclining pose from one side.
+    // Centre the camera again to follow the deck underneath the trailer.
+    const balance = motion * smooth(r.invert)
+    const recline = motion * r.duck * (1 - low)
+    const side = 1.85 * balance + 1.15 * recline
     const range = mix(4.76 + portrait * 1.32 - low * 1.68 + air * 0.3, 3.81 + portrait * 1.58, poster)
     // Swing to a three-quarter view on a big flip, settling behind the deck before touchdown.
     const arc =
@@ -166,7 +172,7 @@ export class World {
         ? motion * smooth(r.progress * 3) * smooth((1 - r.progress) * 3) * smooth((r.air - r.trickStart) * 2.7)
         : 0
     const off = mix(
-      -turn * 0.45 - arc * 1.78,
+      -turn * 0.45 - arc * 1.78 - side,
       -1.15 * (1 - portrait) + 0.23 * portrait + Math.sin(idle * 0.36) * 0.027,
       poster,
     )
@@ -181,13 +187,13 @@ export class World {
       1.24 + 0.65 * portrait,
       poster,
     )
-    const height = road(s - range) + rise + y * (0.52 + 0.46 * launch)
+    const height = road(s - range) + rise + y * (0.52 + 0.46 * launch) - 0.58 * balance - 0.42 * recline
     cam.position.set(x + off, height, -s + range)
     // Keep the wheels in frame as the board approaches the flat cross streets.
     const grade = mix(slope(s + 4, 15), slope(s - range / 2, 7), 0.66 * (1 - launch) * (1 - low))
     cam.fov = mix(55 + portrait * 10 + motion * (2 * air + 4 * r.push), 48 + portrait * 9, poster)
     const pitch = grade - mix(0.238 + portrait * 0.04 - low * 0.174 + 0.092 * launch, 0.094 + 0.102 * portrait, poster)
-    const yaw = mix(-turn * 0.052 - arc * 0.308, -0.064 * (1 - portrait), poster)
+    const yaw = mix(-turn * 0.052 - arc * 0.308 - Math.atan2(side, range) * 0.88, -0.064 * (1 - portrait), poster)
     cam.rotation.set(pitch, yaw, motion * (0.076 * turn + poster * 0.018), 'YXZ')
     if (r.fallTime) {
       // Ease into a low tracking shot as the rider separates from the board.

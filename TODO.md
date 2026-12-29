@@ -1,2 +1,3 @@
-Add a "comic-book" mode, which brighten the colours, so it looks like the original design.
-Add "bang" / "crash" style popups when they person crashes.
+Add a "comic-book" mode, which brighten the colours, so it looks like the original design, with the low-poly rendering – `public/assets/img/og-image-comic.jpg`. Add "bang" / "crash" style popups when they person crashes - see `concepts/crash.jpg` and `concepts/bang.jpg`.
+
+When you've crashed, add a "rewind" button, which quickly rewinds (slow,fast,slow) the last 3–5 seconds of your run, all in black and white, ready to go again. Only include if gone further than 5 seconds.

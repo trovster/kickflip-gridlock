@@ -269,6 +269,14 @@ h1 img {
 #instructions {
   text-align: left;
 }
+.credit {
+  grid-column: 1 / -1;
+  font-size: 0.76em;
+  color: #b9c1ce;
+}
+.credit a {
+  color: inherit;
+}
 dl {
   margin: 0.5em 0;
   display: grid;
@@ -373,6 +381,10 @@ dd {
 }
 #cue:empty {
   display: none;
+}
+#cue.warning {
+  color: white;
+  background: #a52412ed;
 }
 #thumbs,
 .touch,

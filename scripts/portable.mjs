@@ -5,6 +5,7 @@ import { extname, join } from 'node:path'
 const read = (name) => readFileSync(join('dist', name))
 function inline(name) {
   const ext = extname(name).slice(1)
+  if (ext === 'glb') return 'data:model/gltf-binary;base64,' + read(name).toString('base64')
   return 'data:' + (ext.startsWith('woff') ? 'font/' : 'image/') + ext + ';base64,' + read(name).toString('base64')
 }
 const file = read('index.html')
@@ -20,8 +21,19 @@ const file = read('index.html')
   .replace(/\.\/assets\/ui\/[\w-]+\.(png|webp)/g, inline)
   .replace(
     /<script type="module"[^>]*src="([^"]+)"[^>]*><\/script>/,
-    (_, path) => '<script type="module">' + read(path).toString().replaceAll('</script', '<\\/script') + '</script>',
+    (_, path) =>
+      '<script type="module">' +
+      read(path)
+        .toString()
+        .replace('./assets/skater.glb', inline('assets/skater.glb'))
+        .replaceAll('</script', '<\\/script') +
+      '</script>',
   )
-if (/(?:src|href)="\.\//.test(file) || !file.includes('data:font/') || !file.includes('data:image/webp'))
+if (
+  /(?:src|href)="\.\//.test(file) ||
+  !file.includes('data:model/gltf-binary;') ||
+  !file.includes('data:font/') ||
+  !file.includes('data:image/webp')
+)
   throw Error('The build changed. Check the portable resources.')
 writeFileSync('kickflip-gridlock.html', file)

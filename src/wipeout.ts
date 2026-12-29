@@ -46,7 +46,7 @@ export function scuff() {
 }
 
 // Bend a joint away from the road while preserving the segment length.
-function extend(mesh: T.Mesh, start: T.Vector3, direction: T.Vector3, length: number, clearance: number, blend: number) {
+function extend(mesh: T.Object3D, start: T.Vector3, direction: T.Vector3, length: number, clearance: number, blend: number) {
   if (blend < 1) {
     direction.normalize().lerp(up.clone().applyQuaternion(mesh.quaternion), 1 - blend)
     length = mix(mesh.scale.y, length, blend)
@@ -69,6 +69,7 @@ export function wipeout(skater: Skater, r: Run) {
 
   // Work in the road plane, independent of the direction of an aerial spin.
   for (const part of body.children) {
+    if (part === skater.rig.model) continue
     part.position.applyQuaternion(body.quaternion).add(body.position)
     part.quaternion.premultiply(body.quaternion)
   }
@@ -92,8 +93,6 @@ export function wipeout(skater: Skater, r: Run) {
   const support = 0.18 + 0.13 * Math.sin(twist) ** 2 + 0.034 * Math.sin(twist / 2) ** 2 + 0.085 * bounce
   hips.y = mix(hips.y, support, drop ** 2) + 0.115 * Math.sin(drop * pi)
   shirt.quaternion.slerp(torso, brace)
-  shirt.morphTargetInfluences![0] *= 1 - brace
-  shirt.morphTargetInfluences![1] *= 1 - brace
   const local = (x: number, y: number, z: number) => new T.Vector3(x, y, z).applyQuaternion(shirt.quaternion)
   const joint = (x: number, y: number, z: number) => local(x, y, z).add(hips)
   head.position.copy(joint(0, mix(0.747, 0.73, brace), mix(-0.058, -0.032, brace)))

@@ -1,19 +1,7 @@
 import * as T from 'three'
-import { pi, span } from './geometry'
+import { pi, span, bend } from './geometry'
 import { clamp, mix, smooth, wheelsDown, dropDuration } from './run'
 import type { Skater } from './skater'
-
-// Bend a pair of limbs towards a guide, keeping the hand or foot planted.
-function bend(a: T.Vector3, b: T.Vector3, guide: T.Vector3, length: number) {
-  const axis = b.clone().sub(a)
-  const half = axis.length() * 0.5
-  axis.normalize()
-  guide.addScaledVector(axis, -guide.dot(axis)).normalize()
-  return a
-    .clone()
-    .lerp(b, 0.5)
-    .addScaledVector(guide, Math.sqrt(Math.max(0, length * length - half * half)))
-}
 
 // At rest this is also the editor pose. On the hill, the skater stands a
 // step uphill of the board's landing spot with the graphic facing the camera.
@@ -49,8 +37,6 @@ export function dropBoard(rider: Skater, t: number, pitch: number, idle: number,
   hips.lerp(shirt.position, weight)
   hips.y -= 0.13 * down + 0.105 * load
   shirt.position.copy(hips)
-  shirt.morphTargetInfluences!.fill(0)
-  shirt.morphTargetInfluences![2] = 1 - weight
   const torso = new T.Quaternion().setFromEuler(new T.Euler(-0.05 - pitch - 0.22 * down, 0.05, -0.033 + 0.13 * down))
   shirt.quaternion.slerp(torso, 1 - weight)
   const onShirt = (x: number, y: number, z: number) => new T.Vector3(x, y, z).applyQuaternion(shirt.quaternion).add(hips)

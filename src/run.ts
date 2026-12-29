@@ -11,10 +11,14 @@ export const doorBonus = 250
 export const carBonus = 500
 export const coastingSpeed = 11
 export const extraSpeed = 5
+const downhillGain = 6.95
+export const topSpeed = coastingSpeed + downhillGain + extraSpeed
 export const fallDuration = 1.6
 export const wheelsDown = 0.54
 export const pushOff = 0.64
 export const dropDuration = 0.92
+export const balanceLimit = 3
+const plantTime = 0.58
 export const clamp = (v: number, a = 0, b = 1) => Math.max(a, Math.min(b, v))
 export const smooth = (v: number) => clamp(v) ** 2 * (3 - 2 * clamp(v))
 export const mix = (a: number, b: number, t: number) => a + (b - a) * t
@@ -112,9 +116,12 @@ function cityTraffic() {
     const at = junctions[i] ?? finish
     // The lanes open up before each decision. Centre the board between
     // crossings, then take the marked gap, launch or duck.
-    const sign = (i + course.seed) % 2 ? 1 : -1
+    const afterRamp = course.crossings[i - 1] === 'ramp'
+    const sign = afterRamp ? Math.sign(ramp.x) : (i + course.seed) % 2 ? 1 : -1
+    // With no mid-air steering, the landing lane needs room at full speed.
     laneCar(start + 31, -5 * sign, 'taxi')
-    laneCar(start + 42, i === 0 ? 1.8 * direction : 1.8 * sign, i % 2 ? 'sedan' : course.id === 'london' ? 'bus' : 'van')
+    const inside = i === 0 ? direction : afterRamp ? -sign : sign
+    laneCar(start + 42, 1.8 * inside, i % 2 ? 'sedan' : course.id === 'london' ? 'bus' : 'van')
     if (at - start > 100) laneCar(start + 51, sign * 5, i % 3 ? 'coupe' : 'van')
     if (i === junctions.length) break
     const line = course.crossings[i]
@@ -180,7 +187,7 @@ export function position(car: Vehicle, s: number) {
 export const doorAngle = (car: Vehicle, s: number) => (car.door ? smooth((s - car.meet + 18) / 6) * 1.42 : 0)
 const doorDepth = 1.17
 const doorReach = (car: Vehicle, s: number) => 1.18 + 1.45 * Math.sin(doorAngle(car, s))
-export type Hit = 'car' | 'crossing' | 'door' | 'truck' | 'wheels'
+export type Hit = 'car' | 'crossing' | 'door' | 'truck' | 'wheels' | 'balance'
 export function collision(car: Vehicle, s: number, x: number, y: number, duck: number): Hit | undefined {
   const pos = position(car, s),
     dx = Math.abs(pos.x - x),
@@ -201,13 +208,17 @@ export function collision(car: Vehicle, s: number, x: number, y: number, duck: n
 export type Mode = 'title' | 'ride' | 'paused' | 'crash' | 'finish'
 export type Cue = 'pop' | 'flip' | 'land' | 'bail' | 'clear' | 'win' | 'horn'
 export const tips = {
+  balance: 'Lost your balance. Tap Down again to come out of a handstand before the timer runs out.',
   car: 'Carve around the traffic. Leave room for the vans.',
   crossing: 'Watch the crosswalks. Aim behind the moving cars.',
   door: 'Flashing lights mean a door is about to swing out.',
   truck: 'Hold duck before you reach the trailer.',
   wheels: 'Stay between the wheels and hold duck.',
 }
-export const moves = ['Kickflip', 'Heelflip', '360 shove-it']
+export const moves = ['Kickflip', 'Heelflip', '360 shove-it', 'Christ Air', 'Backflip']
+export const christAir = 3
+export const backflip = 4
+type RampMove = typeof christAir | typeof backflip
 export class Run {
   mode: Mode = 'title'
   s = 0
@@ -219,6 +230,11 @@ export class Run {
   clock = 0
   dropTime = dropDuration
   private jumpQueued = false
+  private rampMove?: RampMove
+  private suppressDuck = false
+  handstand = false
+  balance = 0
+  invert = 0
   landed = 0
   air = 0
   duration = 0
@@ -255,7 +271,7 @@ export class Run {
     if (this.dropping) return coastingSpeed * smooth((this.dropTime - pushOff) / (dropDuration - pushOff))
     return (
       coastingSpeed +
-      6.95 * (1 - Math.exp(-this.s / 110)) -
+      downhillGain * (1 - Math.exp(-this.s / 110)) -
       1.15 * smooth(1 - Math.abs(this.s - truck) / 36) +
       this.push * extraSpeed
     )
@@ -312,8 +328,36 @@ export class Run {
     this.bonusTime = 1.4
     this.sound('clear')
   }
+  // These are presses, separate from holding a key to accelerate or lie down.
+  vertical(down: boolean) {
+    if (this.mode !== 'ride') return
+    if (down && this.handstand) {
+      this.handstand = false
+      this.suppressDuck = true
+      return
+    }
+    const move = down ? backflip : christAir
+    if (this.big) this.trick(0, move)
+    else if (this.onRamp) this.rampMove = move
+  }
+  startHandstand() {
+    if (this.mode !== 'ride' || this.inAir || this.onRamp || this.invert || this.handstand) return
+    this.jumpQueued = false
+    this.handstand = true
+    this.balance = 0
+    this.sound('pop')
+  }
+  private bail(cause: Hit, away: number) {
+    this.mode = 'crash'
+    this.cause = cause
+    this.fallSide =
+      Math.abs(this.x) > 3 || (Math.abs(away) < 0.18 && this.x !== 0) ? -Math.sign(this.x) : Math.sign(away || this.vx || 1)
+    this.crashes++
+    this.sound('bail')
+  }
   jump(big = false) {
-    if (this.mode !== 'ride' || this.inAir || this.duck > 0.4 || (this.onRamp && !big)) return
+    if (this.mode !== 'ride' || this.inAir || this.duck > 0.4) return
+    if (!big && (this.handstand || this.invert || this.onRamp)) return
     if (this.dropping) {
       this.jumpQueued = true
       return
@@ -321,13 +365,15 @@ export class Run {
     this.big = big
     this.air = this.combo = 0
     this.duration = big ? 1.88 : 0.91
+    this.vx = 0
     this.onRamp = false
     this.sound('pop')
   }
-  trick(steer: number) {
-    if (this.mode !== 'ride' || !this.inAir || this.slow || this.duration - this.air < 0.25) return
-    this.move = steer < 0 ? 1 : steer > 0 ? 2 : this.combo % 3
-    this.moveTime = this.spinning = Math.min(0.52, this.duration - this.air - 0.03)
+  trick(steer: number, special?: RampMove) {
+    if (this.mode !== 'ride' || !this.inAir || this.slow || this.invert || (special && !this.big)) return
+    if (this.duration - this.air < (special ? 0.58 : 0.25)) return
+    this.move = special ?? (steer < 0 ? 1 : steer > 0 ? 2 : this.combo % 3)
+    this.moveTime = this.spinning = Math.min(special ? 1.04 : 0.52, this.duration - this.air - 0.03)
     if (!this.combo) this.trickStart = this.air
     this.combo++
     this.timer = 0
@@ -367,24 +413,44 @@ export class Run {
     this.push = mix(this.push, Number(forward), 1 - Math.exp(-dt * (forward ? 3.2 : 2.4)))
     const last = this.s
     this.s = Math.min(finish, this.s + this.speed * dt)
-    this.duck = mix(this.duck, !this.inAir && crouch ? 1 : 0, 1 - Math.exp(-dt * 14))
-    this.vx = mix(this.vx, steer * (this.inAir ? 4.8 : 7.1), 1 - Math.exp(-dt * (this.inAir ? 6 : 10)))
+    if (!crouch) this.suppressDuck = false
+    const lie = crouch && !this.suppressDuck && !this.handstand && !this.invert && !this.inAir && !this.onRamp
+    this.duck = mix(this.duck, lie ? 1 : 0, 1 - Math.exp(-dt * 14))
+    // Left and right in the air only affect rotation. Keep the takeoff lane.
+    this.vx = this.inAir ? 0 : mix(this.vx, steer * 7.1, 1 - Math.exp(-dt * 10))
     this.x = clamp(this.x + this.vx * dt, -6.3, 6.3)
     if (Math.abs(this.x) >= 6.3) this.vx = 0
 
     const aboveRamp = this.s >= ramp.start && last <= ramp.lip && Math.abs(this.x - ramp.x) <= ramp.width / 2
+    if (this.handstand) {
+      this.balance += dt
+      if (this.balance >= balanceLimit) {
+        this.bail('balance', Math.sin(this.balance * 8))
+        return
+      }
+      this.invert = Math.min(1, this.invert + dt / plantTime)
+    } else if (this.invert) {
+      this.invert = Math.max(0, this.invert - dt / 0.46)
+      if (!this.invert && this.balance >= plantTime) {
+        this.tricks++
+        this.reward('Handstand', 500)
+      }
+    }
     // An ollie that lands on the incline can still take the launch.
     if (this.inAir && this.air > 0 && !this.big && aboveRamp && this.y <= lift(this.s)) this.touchDown()
     if (!this.inAir) {
       this.onRamp = aboveRamp
+      if (!aboveRamp) this.rampMove = undefined
       this.y = this.onRamp ? lift(this.s) : 0
       if (this.onRamp && this.s >= ramp.lip) {
         this.duck = 0
         this.jump(true)
+        if (this.rampMove) this.trick(0, this.rampMove)
+        this.rampMove = undefined
       }
     }
     if (this.inAir) {
-      // Commit to a full turn, then let the rider change direction for
+      // Commit to a full turn, then let the rider reverse the spin for
       // a second revolution off the ramp. Leave room to land wheels down.
       const remaining = this.duration - this.air
       if (steer && this.air >= this.spinStart + this.spinDuration && remaining >= 0.4) {
@@ -402,15 +468,8 @@ export class Run {
       if (Math.abs(car.meet - this.s) > 10) continue
       const hit = collision(car, this.s, this.x, this.y, this.duck)
       if (hit) {
-        this.mode = 'crash'
-        this.cause = hit
         const away = car.cross ? car.rate : this.x - position(car, this.s).x
-        this.fallSide =
-          Math.abs(this.x) > 3 || (Math.abs(away) < 0.18 && this.x !== 0)
-            ? -Math.sign(this.x)
-            : Math.sign(away || this.vx || 1)
-        this.crashes++
-        this.sound('bail')
+        this.bail(hit, away)
         return
       }
       // Cross the centre of the vehicle once, above its roof. A jump that

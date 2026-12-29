@@ -9,7 +9,7 @@ export type View = 'outfit' | 'helmet' | 'deck'
 // Keep the wrist and the front of the jeans in shot above the deck.
 const views = {
   outfit: { at: new T.Vector3(0, 0.87, 0), height: 2.17, width: 1.68, tilt: 0.095, yaw: 0.29 },
-  helmet: { at: new T.Vector3(-0.021, 1.555, 0.08), height: 0.68, width: 0.59, tilt: 0.02, yaw: 1.06 },
+  helmet: { at: new T.Vector3(-0.021, 1.60, 0.08), height: 0.57, width: 0.54, tilt: 0.105, yaw: 1.1 },
   deck: { at: new T.Vector3(0.364, 0.553, 0.17), height: 1.27, width: 0.92, tilt: 0.04, yaw: -0.21 },
 }
 
@@ -107,12 +107,10 @@ export class Studio {
     this.scene.add(rider.root)
     rider.stand()
     rider.root.rotation.y = pi
-    rider.studioClothes(true)
     this.shot = { ...views.outfit, at: views.outfit.at.clone() }
   }
   close() {
     const { rider, scene } = this.world
-    rider.studioClothes(false)
     scene.add(rider.root)
     rider.root.rotation.set(0, 0, 0)
   }

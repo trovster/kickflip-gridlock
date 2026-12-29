@@ -1,1 +1,0 @@
-Add a "comic-book" mode, which brighten the colours, so it looks like the original design, with the low-poly rendering – `public/assets/img/og-image-comic.jpg`. Add "bang" / "crash" style popups when they person crashes - see `concepts/crash.jpg` and `concepts/bang.jpg`.

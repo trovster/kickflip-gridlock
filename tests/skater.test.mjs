@@ -1,6 +1,6 @@
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
-import { Box3, Vector3, Matrix4, Scene } from 'three'
+import { Box3, Vector3, Matrix4, NoBlending, Scene } from 'three'
 import { readFileSync } from 'node:fs'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { clone } from 'three/addons/utils/SkeletonUtils.js'
@@ -15,6 +15,8 @@ selectCourse(courseById('sf'))
 const graphics = {
   createRadialGradient: () => ({ addColorStop() {} }),
   fillRect() {},
+  createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }),
+  putImageData() {},
 }
 globalThis.document = {
   createElement: () => ({ getContext: () => graphics }),
@@ -22,8 +24,8 @@ globalThis.document = {
 }
 const {
   server,
-  result: [{ Skater }, { vehicle }, { selectCourse: selectModelCourse }, { Studio }, { atmosphere }, { impactBursts }],
-} = await modules(['skater', 'vehicles', 'run', 'studio', 'atmosphere', 'impact'])
+  result: [{ Skater }, { vehicle }, { selectCourse: selectModelCourse }, { Studio }, { comicMaterials }, { impactBursts }, { StreetTraffic }],
+} = await modules(['skater', 'vehicles', 'run', 'studio', 'atmosphere', 'impact', 'traffic'])
 selectModelCourse(courseById('sf'))
 after(() => {
   delete globalThis.document
@@ -337,6 +339,45 @@ test('switching to nearby vehicle detail keeps the tyres grounded and the silhou
     assert.ok(far.min.distanceTo(near.min) < 0.08 && far.max.distanceTo(near.max) < 0.08, name)
   }
 })
+test('only crossing vehicles write the sharp silhouette mask in either style', () => {
+  for (const comic of [false, true]) {
+    const street = new StreetTraffic(new Scene(), comic)
+    street.update(71, 1, 0)
+    for (const { car, model } of street.entries) {
+      assert.equal(model.material.transparent, false)
+      assert.equal(model.material.opacity, car.cross ? 0 : 1)
+      assert.equal(model.material.blending === NoBlending, !!car.cross)
+    }
+    assert.equal(street.reflections, undefined)
+  }
+})
+
+test('Tokyo lamp streaks move with their car, change colour with heading and disappear with it', t => {
+  selectModelCourse(courseById('tokyo'))
+  t.after(() => selectModelCourse(courseById('sf')))
+  const scene = new Scene()
+  const street = new StreetTraffic(scene)
+  const car = street.entries.find(e => e.car.kind === 'van' && !e.car.cross)
+  for (const entry of street.entries) entry.g.visible = entry === car
+  const { geometry } = scene.children.find(node => node.isMesh)
+  const { position, color } = geometry.attributes
+  const eye = new Vector3(0, 3, 0)
+  car.g.position.set(1, 0, -20)
+  street.reflections(eye)
+  assert.ok(geometry.drawRange.count > 0)
+  assert.ok(color.getX(0) > color.getZ(0))
+  const start = position.getX(0)
+  car.g.position.x += 2
+  street.reflections(eye)
+  assert.ok(Math.abs(position.getX(0) - start - 2) < 1e-5)
+  car.g.rotation.y = Math.PI
+  street.reflections(eye)
+  assert.ok(color.getZ(0) > color.getX(0))
+  car.g.visible = false
+  street.reflections(eye)
+  assert.equal(geometry.drawRange.count, 0)
+})
+
 test('comic mode reduces traffic geometry and restores the same rider when switched off', () => {
   const rider = new Skater(clone(scene))
   const detailed = vehicle('coupe', 1, true)
@@ -350,7 +391,7 @@ test('comic mode reduces traffic geometry and restores the same rider when switc
   const tee = rider.rig.model.getObjectByName('Tee').material
   const normalMap = tee.normalMap
   for (const enabled of [false, true, false]) {
-    atmosphere(street, false, null, null, enabled)
+    comicMaterials(street, enabled)
     assert.equal(tee.flatShading, enabled)
     assert.equal(comic.material.flatShading, enabled)
     assert.equal(tee.normalMap, normalMap)

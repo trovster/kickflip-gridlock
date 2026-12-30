@@ -472,8 +472,20 @@ function boxVan(b: Body, { a, belt, l }: Shape) {
   b.rod(alloy, [-a, 2.007, -0.634], [a, 2.007, -0.634], 0.072, 0.072, 10)
 }
 
+// The wet road and both levels of vehicle detail use the same lamp centres.
+function lamps({ a, l, belt, coupe, van, panel }: Shape) {
+  const width = van ? 0.137 : coupe ? 0.417 : 0.342
+  return {
+    front: new T.Vector3(a - 0.305, belt - (coupe ? 0.235 : 0.183), -l - 0.047),
+    rear: new T.Vector3(a - 0.087 - width / 2, belt - 0.171, l + 0.055),
+    width,
+    height: panel ? 0.257 : 0.159,
+  }
+}
+
 function trim(b: Body, car: Shape) {
   const { c, a, l, h, belt, coupe, van, panel, pickup, delivery, cab } = car
+  const lights = lamps(car)
   const dark = coupe || delivery
   for (const s of [-1, 1]) {
     // Front and rear valances, wraparound bumpers, plates and tailpipe.
@@ -511,16 +523,15 @@ function trim(b: Body, car: Shape) {
     }
 
     // Lamps, with a separate silver reflector and inset reverse lens at the rear.
-    const lampY = belt - (coupe ? 0.235 : 0.183)
+    const { front, rear, width, height } = lights
+    const lampY = front.y
     const dusk = course.id === 'tokyo' || course.id === 'london' || course.id === 'shanghai'
     const lampStart = b.c.length
-    b.box(0xf4efe0, s * (a - 0.305), lampY, -l - 0.047, 0.382, coupe ? 0.092 : 0.137, 0.041)
+    b.box(0xf4efe0, s * front.x, lampY, front.z, 0.382, coupe ? 0.092 : 0.137, 0.041)
     b.box(amber, s * (a - 0.098), lampY, -l - 0.033, 0.086, 0.131, 0.066)
-    const width = van ? 0.137 : coupe ? 0.417 : 0.342
-    const height = panel ? 0.257 : 0.159
-    const x = s * (a - 0.087 - width / 2)
-    b.box(seal, x, belt - 0.171, l + 0.023, width + 0.048, height + 0.033, 0.069)
-    b.box(red, x, belt - 0.171, l + 0.055, width, height, 0.052)
+    const x = s * rear.x
+    b.box(seal, x, rear.y, l + 0.023, width + 0.048, height + 0.033, 0.069)
+    b.box(course.id === 'tokyo' ? 0xff101b : red, x, rear.y, rear.z, width, height, 0.052)
     b.box(0xf1d8b6, x - s * width * 0.33, belt - 0.203, l + 0.083, width * 0.228, 0.048, 0.012)
     if (dusk) for (let k = lampStart; k < b.c.length; k++) b.c[k] *= course.id === 'london' ? 3 : 12
     if (b.detail) {
@@ -580,6 +591,7 @@ function trim(b: Body, car: Shape) {
       b.box(seal, 0, mix(h - 0.034, belt + 0.053, t), mix(car.topB, car.rear, t), 1.37 + t * 0.192, 0.023, 0.121, 0.099)
     }
   }
+  return lights
 }
 
 // A short-wheelbase double decker, with two continuous window bands.
@@ -619,7 +631,10 @@ export function vehicle(kind: Kind, paint: number, detail: boolean, comic = fals
     const car = shape(kind, paint, comic)
     fenders(b, car)
     cabin(b, car)
-    trim(b, car)
+    const lights = trim(b, car)
+    const model = b.model(comic)
+    model.geometry.userData.lamps = lights
+    return model
   }
   return b.model(comic)
 }

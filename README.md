@@ -21,6 +21,8 @@ Start in London or choose another city on the home screen, then select **Drop in
 
 The routes are fictional downhill courses inspired by each city. Open a particular level with `?course=london`, `paris`, `sf`, `rio`, `sydney`, `tokyo`, `cape` or `shanghai`.
 
+Each city has its own colour grade. Buildings and trees cast shadows through the haze, from the cool fog in London to the golden light in Paris. In Tokyo, neon signs, car lights and their reflections glow on the wet street. Motion blur follows the chase camera and keeps the skater in focus. Crossing vehicles stay sharp up to 65 km/h, then gradually blur as you accelerate. Turn on reduced motion on your device to disable the blur.
+
 ## Comic book mode
 
 Switch on **Comic book** beside the sound button on the home screen for brighter colours, low-poly scenery and sharp shadows. **Bang!** marks a collision and **Crash!** appears when the skater hits the road. With reduced motion enabled, the wipeout screen shows a static illustration. The game remembers your choice on this device across all eight cities.
@@ -63,7 +65,7 @@ Once you’ve ridden for more than five seconds, choose **Rewind** on the wipeou
 
 Use Node.js 24 or newer. Run `npm ci`, then `npm run dev`. Open the Vite address in a browser with WebGL 2. Append `?touch=1` to show the thumb controls on desktop.
 
-- `npm test` checks the route, collisions, rewinds, scoring, skater poses and haptics.
+- `npm test` checks the route, collisions, rewinds, scoring, skater poses, camera effects and haptics.
 - `npm run build` type-checks the game and builds the site in `dist/`.
 - `npm run portable` also creates a standalone `kickflip-gridlock.html` that opens without a server.
 - `npm run startup` generates the iOS startup artwork with Pillow. The Pages workflow runs this step before building.

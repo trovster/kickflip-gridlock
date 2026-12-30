@@ -174,12 +174,23 @@ export function shopMaterial(comic: boolean) {
     }
     g.putImageData(pixels, 0, 0)
   })
-  return new T.MeshLambertMaterial({
+  const material = new T.MeshLambertMaterial({
     map: atlas,
     vertexColors: true,
     emissive: night ? 0x98929f : bund ? 0x73594e : comic ? 0x151424 : 0x393638,
     emissiveMap: atlas,
   })
+  if (night) {
+    // The bottom left of the atlas holds just the neon sign faces.
+    material.onBeforeCompile = (shader) => {
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <emissivemap_fragment>',
+        `#include <emissivemap_fragment>
+         if (vMapUv.x < .5 && vMapUv.y < .25) totalEmissiveRadiance += .61 * diffuseColor.rgb;`,
+      )
+    }
+  }
+  return material
 }
 
 const palettes = {

@@ -182,26 +182,37 @@ function asphalt(comic: boolean) {
     }
   }
   const ground = surface(b, asphaltMap(comic), 18, 36, 0xb4ada4, 46)
-  if (course.id === 'tokyo' && !comic) {
+  if (course.id === 'tokyo') {
     // Long broken pools of reflected signage. Project the camera ray onto
     // the street walls, distorting the reflection with the asphalt grain.
     const wet = ground.material as T.MeshPhongMaterial
     wet.onBeforeCompile = (shader) => {
       shader.fragmentShader = shader.fragmentShader.replace(
-        '#include <envmap_fragment>',
+        '#include <emissivemap_fragment>',
         `
-        #include <envmap_fragment>
+        #include <emissivemap_fragment>
         vec3 v = (vec4(-vViewPosition,0.)*viewMatrix).xyz;
         vec3 street = cameraPosition+v;
         float ripple = diffuseColor.g*20.-1.;
-        float z = street.z+v.z*(11.-abs(street.x))/max(.65,abs(v.x)) + ripple*1.9;
-        float band = fract(z/12.);
-        float lane = abs(street.x);
-        vec3 neon = mix(vec3(.027,.245,.46),vec3(.55,.022,.084),step(.5,fract(floor(z/12.)*.619)));
-        float signLight = smoothstep(.19,.47,abs(band-.5));
+        // Looking straight down the street, the reflected walls recede into
+        // a soft wash. Fade by viewing angle so it follows lane changes too.
+        float slope = v.x / max(1., abs(v.z));
+        float detail = smoothstep(.025, .29, abs(slope));
+        float invSlope = inversesqrt(slope*slope + .065*.065);
+        float wall = 11. - cameraPosition.x * slope * invSlope;
+        float z = cameraPosition.z - wall * invSlope + ripple * 1.9;
+        float panel = z / 12. + .5;
+        float band = abs(fract(panel) - .5);
+        vec3 neon = mix(vec3(.027,.245,.46),vec3(.55,.022,.084),step(.5,fract(floor(panel)*.619)));
+        // Change sign colour in the dark gap between reflections.
+        float signLight = 1. - smoothstep(.04, .44, band);
         float wet = smoothstep(.003,.072,diffuseColor.r);
-        outgoingLight += neon*signLight*wet*smoothstep(1.4,7.,lane)*.78;
-        outgoingLight += vec3(.046,.061,.121)*wet*(.55+.45*cos(z*.04));
+        float lane = smoothstep(.45, 7.5, abs(street.x));
+        vec3 reflection = mix(vec3(.07,.045,.105), neon * signLight, detail);
+        vec3 pool = reflection * lane * (.78 + .47 * signLight * detail);
+        pool += vec3(.046,.061,.121) * (.55 + .45 * detail * cos(z*.04));
+        // Keep reflections in the emissive term so the ink shader retains them.
+        totalEmissiveRadiance += pool * wet * ${comic ? '.72' : '1.'};
       `,
       )
     }
@@ -211,7 +222,8 @@ function asphalt(comic: boolean) {
 
 function markings(comic: boolean) {
   const b = new Batch(),
-    rails = new Batch()
+    rails = new Batch(),
+    wetLines = course.id === 'tokyo' ? new Batch() : null
   function strip(batch: Batch, c: number, x: number, w: number, s: number, t: number, h = 0.012) {
     const a = road(s) + h,
       d = road(t) + h
@@ -223,8 +235,10 @@ function markings(comic: boolean) {
     middle = id === 'sf' || id === 'rio' || id === 'tokyo' || id === 'shanghai' ? gold : white
   for (let s = -30; s < finish + 20; s++) {
     if (junctions.some((j) => Math.abs(s + 0.5 - j) < 11)) continue
+    if (wetLines) strip(wetLines, middle, 0, 0.604, s, s + 1)
     for (const side of [-1, 1]) {
-      if ((id !== 'london' && id !== 'paris') || s % 6 < 3) strip(b, middle, side * 0.151, 0.105, s, s + 1)
+      if (!wetLines && ((id !== 'london' && id !== 'paris') || s % 6 < 3))
+        strip(b, middle, side * 0.151, 0.105, s, s + 1)
       if (id === 'london') for (const dx of [8.65, 8.84]) strip(b, gold, side * dx, 0.104, s, s + 1)
       if (id === 'cape') strip(b, gold, side * 6.21, 0.121, s, s + 1)
       strip(b, white, side * 6.418, 0.105, s, s + 1)
@@ -255,7 +269,32 @@ function markings(comic: boolean) {
       }
     }
   }
-  if (comic) return id === 'sf' ? [b.mesh(false), rails.mesh(false)] : [b.mesh(false)]
+  const paintwork: T.Mesh[] = []
+  if (wetLines) {
+    // One translucent strip covers the two painted lines. Each peak sits
+    // 151 mm from the crown, tapering into the wet asphalt on both sides.
+    const fade = paint(128, 1, (g) => {
+      const gradient = g.createLinearGradient(0, 0, 128, 0)
+      for (const peak of [0.25, 0.75]) {
+        gradient.addColorStop(peak - 0.24, '#ffffff00')
+        gradient.addColorStop(peak - 0.12, '#ffffff3d')
+        gradient.addColorStop(peak, '#ffffffad')
+        gradient.addColorStop(peak + 0.12, '#ffffff3d')
+        gradient.addColorStop(peak + 0.24, '#ffffff00')
+      }
+      g.fillStyle = gradient
+      g.fillRect(0, 0, 128, 1)
+    })
+    const lines = surface(wetLines, fade, 0.604, 1, 0x403d37)
+    Object.assign(lines.material, { transparent: true, depthWrite: false, side: T.FrontSide })
+    lines.renderOrder = -1 // Under tyre shadows and rain.
+    paintwork.push(lines)
+  }
+  if (comic) {
+    paintwork.push(b.mesh(false))
+    if (id === 'sf') paintwork.push(rails.mesh(false))
+    return paintwork
+  }
   const worn = paint(512, 512, (g) => {
     const r = random(480)
     g.fillStyle = '#f5f3f0'
@@ -268,7 +307,7 @@ function markings(comic: boolean) {
     }
     aggregate(g, r, 0.076)
   })
-  const paintwork = [surface(b, worn, 5, 5, 0x403d37)]
+  paintwork.push(surface(b, worn, 5, 5, 0x403d37))
   if (id === 'sf') paintwork.push(surface(rails, worn, 4, 4, 0xd8cbc4, 28))
   return paintwork
 }

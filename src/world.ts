@@ -6,7 +6,7 @@ import { climates, weather } from './climate'
 import { skyline } from './landmarks'
 import { bay } from './bay'
 import { Shutter } from './shutter'
-import { atmosphere } from './atmosphere'
+import { comicMaterials } from './atmosphere'
 import {
   course,
   road,
@@ -43,9 +43,8 @@ export class World {
   sky = new T.HemisphereLight()
   sun = new T.DirectionalLight(0xffe8cc, 8.35)
   reduce = matchMedia('(prefers-reduced-motion: reduce)')
-  shutter = new Shutter()
+  shutter: Shutter
   streetPlane = new T.Vector2()
-  factors = new T.Vector2()
   comic = false
   constructor(canvas: HTMLCanvasElement, model: T.Group, comic = false) {
     this.rider = new Skater(model)
@@ -53,10 +52,11 @@ export class World {
     this.renderer.shadowMap.enabled = true
     this.renderer.shadowMap.type = T.PCFShadowMap
     this.scene.add(this.city, this.rider.root, this.sky, this.sun, this.sun.target)
+    const coarse = matchMedia('(pointer:coarse)').matches
+    this.shutter = new Shutter(this.renderer, coarse)
     this.buildCourse(comic)
     this.sun.castShadow = true
     const shadow = this.sun.shadow
-    const coarse = matchMedia('(pointer:coarse)').matches
     shadow.mapSize.setScalar(coarse ? 1024 : 2048)
     // Aim the long edge of the shadow map along the grade. This keeps both
     // kerbs in range all the way to the next crossing without a second pass.
@@ -110,7 +110,7 @@ export class World {
     this.sky.groundColor.setHex(evening ? 0xd595b6 : 0xf7d4b9)
     this.sky.intensity = comic ? (evening ? 1.65 : 2.15) : climate.ambient
     this.renderer.shadowMap.type = comic ? T.BasicShadowMap : T.PCFShadowMap
-    this.factors.set(climate.mist, climate.glow)
+    this.shutter.configure(climate, comic)
     this.scene.background = new T.Color(climate.sky[0])
     this.scene.fog = new T.Fog(climate.fog, course.id === 'london' ? 5 : 20, climate.range * (comic ? 1.18 : 1))
     this.cars = new StreetTraffic(this.city, comic)
@@ -119,7 +119,7 @@ export class World {
     this.skyline = skyline()
     this.weather = weather()
     this.city.add(this.backdrop, this.skyline.group, this.weather.lines)
-    atmosphere(this.scene, matchMedia('(pointer:coarse)').matches, this.streetPlane, this.factors, comic)
+    comicMaterials(this.scene, comic)
   }
   draw(r: Run, time: number) {
     const { camera: cam, rider, sun } = this
@@ -261,9 +261,7 @@ export class World {
       const opening = Math.max(poster, 1 - smooth(s / 12))
       this.backdrop.position.x += 190 * opening
     }
-    this.renderer.render(this.scene, cam)
-    if (!this.comic && r.mode === 'ride' && motion && r.speed > 0) {
-      this.shutter.apply(this.renderer, r.speed * (r.slow ? 0.43 : 1), grade - pitch, cam.fov, turn)
-    }
+    this.cars.reflections?.(cam.position)
+    this.shutter.render(this, r)
   }
 }

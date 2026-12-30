@@ -2,16 +2,20 @@ import * as T from 'three'
 import { pi, shadow } from './geometry'
 import { course, position, road, slope, traffic, doorAngle, type Vehicle } from './run'
 import { vehicle, door } from './vehicles'
+import { lampReflections } from './reflections'
 
 const blink = new T.MeshBasicMaterial({ color: 0xffbb29 })
 const bulb = new T.BoxGeometry(0.236, 0.167, 0.108)
 export class StreetTraffic {
   models = new Map<string, T.Mesh>()
   entries
+  reflections?: ReturnType<typeof lampReflections>
   private comic: boolean
+  private crossing?: T.Material
   constructor(scene: T.Scene, comic = false) {
     this.comic = comic
     this.entries = traffic.map((car) => this.entry(car))
+    if (course.id === 'tokyo') this.reflections = lampReflections(scene, this.entries)
     for (const e of this.entries) scene.add(e.g)
   }
   private model(car: Vehicle, detail: boolean) {
@@ -22,6 +26,18 @@ export class StreetTraffic {
   private entry(car: Vehicle) {
     const g = new T.Group()
     const model = this.model(car, car.kind === 'semi').clone()
+    if (car.cross) {
+      // Keep opaque RGB and depth, but write zero to the offscreen alpha
+      // channel. The shutter can then protect the exact vehicle silhouette.
+      if (!this.crossing) {
+        const base = model.material as T.Material
+        this.crossing = base.clone()
+        if (!this.comic) this.crossing.onBeforeCompile = base.onBeforeCompile
+        this.crossing.blending = T.NoBlending
+        this.crossing.opacity = 0
+      }
+      model.material = this.crossing
+    }
     if (course.left && !car.cross) g.scale.x = -1
     g.add(
       model,
